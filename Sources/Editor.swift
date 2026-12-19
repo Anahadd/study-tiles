@@ -656,18 +656,19 @@ private struct Stage: View {
 
     private var screen: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        // Tiles are placed from the display's centre, so they stay centred while the display reshapes.
         return GeometryReader { g in
-            ZStack(alignment: .topLeading) {
+            ZStack {
                 ForEach(Array(s.current.tiles.enumerated()), id: \.element.id) { i, t in
                     let f = place(t.box, in: g.size)
                     card(i, f.size)
                         .frame(width: f.width, height: f.height)
                         .transition(Motion(reduce: reduce).tile)
-                        .position(x: f.midX, y: f.midY)
+                        .offset(x: f.midX - g.size.width / 2, y: f.midY - g.size.height / 2)
                 }
                 ring(in: g.size)
             }
-            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+            .frame(width: g.size.width, height: g.size.height)
         }
         .background(Look.well, in: shape)
         .clipShape(shape)
@@ -689,7 +690,7 @@ private struct Stage: View {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
                 .strokeBorder(Look.accent, lineWidth: 1.5)
                 .frame(width: f.width, height: f.height)
-                .position(x: f.midX, y: f.midY)
+                .offset(x: f.midX - size.width / 2, y: f.midY - size.height / 2)
                 .allowsHitTesting(false)
                 .id(s.current.id)
                 .transition(.opacity)
