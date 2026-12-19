@@ -287,12 +287,13 @@ func updateLibrary(_ next: [Layout]) throws {
     }
     let conflicts = customKeys(next)
     do {
-        if let key = conflicts.first, let layout = next.first(where: { $0.shortcut == key }),
-            !library.contains(where: { $0.id == layout.id && $0.shortcut == key })
-        {
+        if let layout = next.first(where: { l in
+            conflicts.contains(l.shortcut)
+                && !library.contains(where: { $0.id == l.id && $0.shortcut == l.shortcut })
+        }) {
             throw NSError(
                 domain: "Shortcut", code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "⌃⌥⌘\(key) is in use. Choose another key."])
+                userInfo: [NSLocalizedDescriptionKey: "⌃⌥⌘\(layout.shortcut) is in use. Choose another key."])
         }
         try persist(next)
         library = next
