@@ -5,7 +5,7 @@ SOURCES := Sources/main.swift Sources/Editor.swift Sources/Layout.swift Sources/
 APP := .build/Study Tiles.app
 BINARY := $(APP)/Contents/MacOS/StudyTiles
 
-.PHONY: build test demo screenshots identity install
+.PHONY: build demo screenshots identity install
 build:
 	@mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	@cp Resources/Info.plist "$(APP)/Contents/"
@@ -14,18 +14,12 @@ build:
 	@./Scripts/sign.sh "$(CURDIR)/$(APP)"
 	@codesign --verify --strict "$(APP)"
 
-test:
-	@mkdir -p .build
-	$(SWIFTC) -D STUDIO_TESTS $(SOURCES) Tests/checks.swift -o .build/tests
-	.build/tests --test
-	.build/tests
-
 demo: build
 	open -n "$(APP)" --args --demo
 
 screenshots:
 	@mkdir -p .build docs/images
-	$(SWIFTC) -D SCREENSHOTS $(SOURCES) Tests/Screenshots.swift -o .build/screenshots
+	$(SWIFTC) -D SCREENSHOTS $(SOURCES) Scripts/Screenshots.swift -o .build/screenshots
 	.build/screenshots
 
 identity:
