@@ -96,6 +96,7 @@ final class Studio: ObservableObject {
         selected = 0
         error = ""
         allDisplays = false
+        deleting = false
         draft = l.connected(displays)
         if copy {
             draft.id = UUID()
