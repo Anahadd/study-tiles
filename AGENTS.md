@@ -67,7 +67,7 @@ If its keychain or password is lost, start over with these steps:
 
 ## The human step: window access
 
-You can't grant this. Ask the human to open System Settings → Privacy & Security → Accessibility ("Device Control and Data Access" on some macOS versions) and turn on Study Tiles. If it isn't listed, they click +, choose `~/Applications/Study Tiles.app` (⌘⇧G accepts a path) and turn it on. The editor's **Allow window access…** button and the menu's **Allow Window Access…** item open that pane, and so does `open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"`.
+You can't grant this. Ask the human to open System Settings → Privacy & Security → Accessibility ("Device Control and Data Access" on some macOS versions) and turn on Study Tiles. If it isn't listed, they click +, choose `~/Applications/Study Tiles.app` (⌘⇧G accepts a path) and turn it on. The editor's **Allow window access…** button and the menu's **Allow Window Access…** item open that pane, and so does `open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"`. After a signing identity change, Study Tiles can stay listed and switched on from the old signature while the editor still shows **Allow window access…**: ask the human to select that entry, remove it with −, then add the app again with + and turn it on.
 
 ## Verify
 
@@ -90,12 +90,12 @@ codesign --verify --strict "$HOME/Applications/Study Tiles.app" && echo "signatu
 
 3. On `The installed copy has a different identity. Leaving it in place.`, stop. Don't move or delete the installed app, rerun `make identity` or edit the scripts. The signing identity must stay stable so macOS keeps the window-access permission: a build signed by another identity counts as a new app. Tell the human and offer two options:
    - Reinstall with the identity that signed the installed copy: pass the original `SIGNING_IDENTITY`, or restore the original signing setup (for example from a backup).
-   - With their explicit OK, switch identity: quit Study Tiles, move `~/Applications/Study Tiles.app` to the Trash, run `make install`, then repeat the human step.
+   - With their explicit OK, switch identity: they quit Study Tiles, then you remove the installed copy with `rm -rf "$HOME/Applications/Study Tiles.app"` (or they drag it to the Trash in Finder), run `make install`, and repeat the human step.
 4. Verify again. If the editor shows **Allow window access…**, repeat the human step.
 
 ## Uninstall
 
-1. Ask the human to quit Study Tiles from its menu bar icon. Then move the app to the Trash: `mv "$HOME/Applications/Study Tiles.app" "$HOME/.Trash/"`. The human can also remove Study Tiles from the Accessibility list with the − button.
+1. Ask the human to quit Study Tiles from its menu bar icon. With their OK, remove the app: `rm -rf "$HOME/Applications/Study Tiles.app"` (or they drag it to the Trash in Finder; Terminal often can't write to `~/.Trash`). The human can also remove Study Tiles from the Accessibility list with the − button.
 2. Only if the human wants their layouts gone: `rm "$HOME/Library/Application Support/Study Tiles Community/Layouts.json"`
 3. Don't delete the whole `Study Tiles Community` folder: the `Signing` folder sits beside `Layouts.json`. If the human also wants the signing identity gone, delete that folder and the keychain item together (steps 1–2 of the refusal above). A later reinstall then needs `make identity` and window access again. Deleting only one of the two makes builds and `make identity` refuse.
 
