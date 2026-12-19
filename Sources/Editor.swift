@@ -233,6 +233,7 @@ final class Studio: ObservableObject {
 private typealias LocalState = SwiftUI.State<Bool>
 private typealias LocalCount = SwiftUI.State<Int>
 private typealias LocalChrome = SwiftUI.State<TitleChrome>
+private let fieldNames: [String] = ["Left", "Top", "Width", "Height"]
 
 private struct Motion {
     var reduce = false
@@ -244,6 +245,7 @@ private struct Motion {
     }
     var swap: AnyTransition { reduce ? .opacity : .opacity.combined(with: .scale(scale: 0.6)) }
     var status: AnyTransition { reduce ? .opacity : .opacity.combined(with: .offset(y: 4)) }
+    var roll: ContentTransition { reduce ? .opacity : .numericText() }
     // A display switch swaps the preview and the rows as one change: the old page leaves fast, the new one fades in.
     var page: AnyTransition {
         if reduce { return .opacity }
@@ -326,35 +328,39 @@ private struct Thumb: View {
     }
 }
 
+// A pattern drawn in the current display's orientation.
 private struct Glyph: View {
     let boxes: [CGRect]
+    var portrait = false
     var body: some View {
-        Canvas { context, size in
+        let size: CGSize = portrait ? CGSize(width: 11, height: 16) : CGSize(width: 18, height: 12)
+        return Canvas { context, area in
             for b in boxes {
                 let r = CGRect(
-                    x: b.minX * size.width + 0.75, y: b.minY * size.height + 0.75,
-                    width: max(1, b.width * size.width - 1.5), height: max(1, b.height * size.height - 1.5))
+                    x: b.minX * area.width + 0.75, y: b.minY * area.height + 0.75,
+                    width: max(1, b.width * area.width - 1.5), height: max(1, b.height * area.height - 1.5))
                 context.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .foreground)
             }
-        }.frame(width: 18, height: 12).accessibilityHidden(true)
+        }.frame(width: size.width, height: size.height).accessibilityHidden(true)
     }
 }
 
 private struct PatternSegment: View {
     let pattern: Pattern
     let selected: Bool
+    let portrait: Bool
     let space: Namespace.ID
     let action: () -> Void
     @LocalState private var hover = false
     var body: some View {
-        Button(action: action) {
-            Glyph(boxes: pattern.boxes).foregroundStyle(tone)
+        let traits: AccessibilityTraits = selected ? .isSelected : []
+        return Button(action: action) {
+            Glyph(boxes: pattern.boxes, portrait: portrait).foregroundStyle(tone)
                 .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24).background {
                     if selected { Thumb().matchedGeometryEffect(id: "pattern", in: space) }
                 }.contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
-        .help(pattern.rawValue).accessibilityLabel(pattern.rawValue)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .help(pattern.rawValue).accessibilityLabel(pattern.rawValue).accessibilityAddTraits(traits)
     }
     private var tone: HierarchicalShapeStyle { selected || hover ? .primary : .secondary }
 }
@@ -362,14 +368,19 @@ private struct PatternSegment: View {
 private struct DisplaySegment: View {
     let display: Display
     let selected: Bool
+    let used: Bool
     let space: Namespace.ID
     let action: () -> Void
     @LocalState private var hover = false
     var body: some View {
-        Button(action: action) {
+        let traits: AccessibilityTraits = selected ? .isSelected : []
+        return Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: display.portrait ? "rectangle.portrait" : "display").font(.system(size: 11))
                 Text(display.name).lineLimit(1)
+                if used {
+                    Circle().frame(width: 4, height: 4)
+                }
                 if !display.online {
                     Image(systemName: "bolt.slash").font(.system(size: 10))
                 }
@@ -379,7 +390,11 @@ private struct DisplaySegment: View {
             }.contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
         .help(display.online ? "Edit " + display.name : "Display disconnected")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(spoken).accessibilityAddTraits(traits)
+    }
+    private var spoken: String {
+        let name = display.online ? display.name : display.name + ", offline"
+        return used ? name + ", in this layout" : name
     }
     private var tone: HierarchicalShapeStyle {
         if !display.online { return .tertiary }
@@ -437,12 +452,37 @@ private struct TileCell: View {
     }
 }
 
-private struct TileMap: View {
+// What a tile can do besides choosing a window: the context menu and VoiceOver share these.
+private struct TileActions {
+    let choose: (Int) -> Void
+    let inspect: (Int) -> Void
+    let split: (Int, Bool) -> Void
+    let remove: (Int) -> Void
+}
+
+private struct TileAccess: ViewModifier {
+    let index: Int
+    let spoken: String
+    let selected: Bool
+    let actions: TileActions
+    func body(content: Content) -> some View {
+        let traits: AccessibilityTraits = selected ? [.isButton, .isSelected] : .isButton
+        return content.accessibilityElement(children: .ignore).accessibilityLabel(spoken)
+            .accessibilityAddTraits(traits).accessibilityAction { actions.choose(index) }
+            .accessibilityAction(named: "Adjust") { actions.inspect(index) }
+            .accessibilityAction(named: "Split Side by Side") { actions.split(index, false) }
+            .accessibilityAction(named: "Split Top and Bottom") { actions.split(index, true) }
+            .accessibilityAction(named: "Remove Tile") { actions.remove(index) }
+    }
+}
+
+private struct TileMap<Items: View>: View {
     let boxes: [CGRect]
     let faces: [Face]
     let selected: Int
     let motion: Motion
-    let choose: (Int) -> Void
+    let actions: TileActions
+    let menu: (Int) -> Items
     var body: some View {
         GeometryReader { g in
             let frames = boxes.map { place($0, g.size) }
@@ -461,12 +501,12 @@ private struct TileMap: View {
         }.animation(motion.morph, value: boxes).animation(motion.glide, value: selected)
     }
     private func cell(_ i: Int, _ r: CGRect) -> some View {
-        let face = i < faces.count ? faces[i] : Face()
+        let face: Face = i < faces.count ? faces[i] : Face()
+        let spoken: String = "Tile " + String(i + 1) + ", " + face.label
         return TileCell(face: face, number: i + 1, selected: i == selected, size: r.size, motion: motion)
-            .frame(width: r.width, height: r.height).contentShape(Rectangle()).onTapGesture { choose(i) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tile " + String(i + 1) + ", " + face.label)
-            .accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
+            .frame(width: r.width, height: r.height).contentShape(Rectangle())
+            .onTapGesture { actions.choose(i) }.contextMenu { menu(i) }
+            .modifier(TileAccess(index: i, spoken: spoken, selected: i == selected, actions: actions))
             .position(x: r.midX, y: r.midY)
     }
     private func place(_ b: CGRect, _ size: CGSize) -> CGRect {
@@ -642,6 +682,31 @@ struct StudioView: View {
         if !motion.reduce { refreshTick += 1 }
         s.refresh()
     }
+    private func inspect(_ i: Int) {
+        select(i)
+        inspector = true
+    }
+    private func splitTile(_ i: Int, _ rows: Bool) {
+        guard s.current.tiles.indices.contains(i) else { return }
+        let box = s.current.tiles[i].box
+        guard (rows ? box.height : box.width) >= 0.15 else { return }
+        withAnimation(motion.morph) {
+            s.selected = i
+            s.split(rows)
+        }
+    }
+    private func removeTile(_ i: Int) {
+        guard s.current.tiles.count > 1 && s.current.tiles.indices.contains(i) else { return }
+        var tiles = s.current.tiles
+        tiles.remove(at: i)
+        inspector = false
+        withAnimation(motion.morph) { s.setTiles(tiles) }
+    }
+    private var tileActions: TileActions {
+        TileActions(
+            choose: { i in select(i) }, inspect: { i in inspect(i) }, split: { i, rows in splitTile(i, rows) },
+            remove: { i in removeTile(i) })
+    }
 
     // The name shows as text, which truncates, and turns into a field while renaming.
     private func rename() {
@@ -688,7 +753,7 @@ struct StudioView: View {
                 Button {
                     withAnimation(motion.morph) { s.load(l) }
                 } label: {
-                    let caption = l.name + (l.shortcut.isEmpty ? "" : "    ⌃⌥⌘" + l.shortcut)
+                    let caption: String = l.name + (l.shortcut.isEmpty ? "" : "    ⌃⌥⌘" + l.shortcut)
                     if l.id == s.draft.id {
                         Label(caption, systemImage: "checkmark")
                     } else {
@@ -722,6 +787,9 @@ struct StudioView: View {
         }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel("Layouts").help("Switch, duplicate or delete layouts")
     }
+    private func used(_ d: Display) -> Bool {
+        s.draft.pages.contains { $0.id == d.id && $0.configured }
+    }
     @ViewBuilder private var displayPicker: some View {
         if s.targets.count > 2 {
             Picker(
@@ -738,7 +806,7 @@ struct StudioView: View {
         } else {
             HStack(spacing: 0) {
                 ForEach(s.targets) { d in
-                    DisplaySegment(display: d, selected: d.id == s.current.id, space: space) {
+                    DisplaySegment(display: d, selected: d.id == s.current.id, used: used(d), space: space) {
                         withAnimation(motion.morph) { s.pick(d) }
                     }
                 }
@@ -768,9 +836,10 @@ struct StudioView: View {
     }
 
     private var patterns: some View {
-        HStack(spacing: 0) {
+        let portrait = s.display.portrait
+        return HStack(spacing: 0) {
             ForEach(Pattern.allCases) { p in
-                PatternSegment(pattern: p, selected: s.current.pattern == p, space: space) {
+                PatternSegment(pattern: p, selected: s.current.pattern == p, portrait: portrait, space: space) {
                     withAnimation(motion.morph) { s.switchPattern(p) }
                 }
             }
@@ -800,7 +869,7 @@ struct StudioView: View {
         let tiles = s.current.tiles
         return TileMap(
             boxes: tiles.map(\.box), faces: tiles.map(face), selected: s.selected, motion: motion,
-            choose: { i in select(i) }
+            actions: tileActions, menu: { i in tileMenu(i) }
         ).aspectRatio(ratio, contentMode: .fit).id(s.current.id).transition(motion.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain).accessibilityLabel("Layout preview")
@@ -832,27 +901,41 @@ struct StudioView: View {
         Divider()
         Button("Refresh Windows", action: refresh)
     }
+    // Right-clicking a tile: its window menu, then the inspector's tile actions.
+    @ViewBuilder private func tileMenu(_ i: Int) -> some View {
+        if s.current.tiles.indices.contains(i) {
+            let box = s.current.tiles[i].box
+            windowMenu(i)
+            Divider()
+            Button("Adjust…") { inspect(i) }
+            Menu("Split") {
+                Button("Side by Side") { splitTile(i, false) }.disabled(box.width < 0.15)
+                Button("Top and Bottom") { splitTile(i, true) }.disabled(box.height < 0.15)
+            }
+            Button("Remove Tile") { removeTile(i) }.disabled(s.current.tiles.count < 2)
+        }
+    }
     private func row(_ i: Int) -> some View {
         let f = face(s.current.tiles[i])
         let selected = s.selected == i
+        let number = String(i + 1)
+        let spoken: String = "Tile " + number + ", " + f.label
+        let tip: String = f.missing ? "Closed or on another display · " + f.label : f.label
+        let badge: AnyShapeStyle =
+            selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.quaternary)
         return HStack(spacing: 2) {
             Button {
                 select(i)
             } label: {
-                Text(String(i + 1)).font(.system(size: 11, weight: .semibold).monospacedDigit())
+                Text(number).font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(selected ? Color.white : Color.secondary).frame(width: 16, height: 16)
-                    .background(
-                        selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary), in: Circle())
-                    .frame(width: 24, height: 24).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Select tile " + String(i + 1))
-            .help("Select tile " + String(i + 1))
+                    .background(badge, in: Circle()).frame(width: 24, height: 24).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Select tile " + number).help("Select tile " + number)
             Menu {
                 windowMenu(i)
             } label: {
                 RowLabel(face: f, motion: motion)
-            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-            .accessibilityLabel("Tile " + String(i + 1) + ", " + f.label)
-            .help(f.missing ? "Closed or on another display · " + f.label : f.label)
+            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(spoken).help(tip)
         }.padding(.leading, 2).padding(.trailing, 8).frame(height: 28).background {
             if selected {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary)
@@ -892,18 +975,19 @@ struct StudioView: View {
     private var inspectorBody: some View {
         let i = min(max(0, s.selected), s.current.tiles.count - 1)
         let box = s.current.tiles[i].box
+        let values: [CGFloat] = [box.minX, box.minY, box.width, box.height]
         return VStack(alignment: .leading, spacing: 12) {
             Text("Tile " + String(i + 1)).font(.system(size: 13, weight: .semibold))
             Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 8) {
                 ForEach(0..<4, id: \.self) { f in
-                    let value = [box.minX, box.minY, box.width, box.height][f] * 100
+                    let value = Double(values[f] * 100)
                     GridRow {
-                        Text(["Left", "Top", "Width", "Height"][f]).font(.system(size: 11))
+                        Text(fieldNames[f]).font(.system(size: 11))
                             .foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
                         TextField(
                             "",
                             value: Binding<Double>(
-                                get: { Double(value) },
+                                get: { value },
                                 set: { v in withAnimation(motion.morph) { s.adjust(f, v) } }),
                             format: .number.precision(.fractionLength(0...1))
                         ).font(.system(size: 13).monospacedDigit()).multilineTextAlignment(.trailing)
@@ -911,8 +995,8 @@ struct StudioView: View {
                         Text("%").foregroundStyle(.secondary)
                         Stepper(
                             "",
-                            onIncrement: { withAnimation(motion.morph) { s.adjust(f, Double(value) + 1) } },
-                            onDecrement: { withAnimation(motion.morph) { s.adjust(f, Double(value) - 1) } }
+                            onIncrement: { withAnimation(motion.morph) { s.adjust(f, value + 1) } },
+                            onDecrement: { withAnimation(motion.morph) { s.adjust(f, value - 1) } }
                         ).labelsHidden()
                     }
                 }
@@ -920,18 +1004,11 @@ struct StudioView: View {
             Divider()
             HStack(spacing: 8) {
                 Menu("Split") {
-                    Button("Side by Side") { withAnimation(motion.morph) { s.split(false) } }
-                        .disabled(box.width < 0.15)
-                    Button("Top and Bottom") { withAnimation(motion.morph) { s.split(true) } }.disabled(
-                        box.height < 0.15)
+                    Button("Side by Side") { splitTile(i, false) }.disabled(box.width < 0.15)
+                    Button("Top and Bottom") { splitTile(i, true) }.disabled(box.height < 0.15)
                 }.fixedSize()
                 Spacer(minLength: 0)
-                Button("Remove") {
-                    var tiles = s.current.tiles
-                    tiles.remove(at: i)
-                    inspector = false
-                    withAnimation(motion.morph) { s.setTiles(tiles) }
-                }.disabled(s.current.tiles.count < 2)
+                Button("Remove") { removeTile(i) }.disabled(s.current.tiles.count < 2)
             }
         }.padding(12).frame(width: 200)
     }
@@ -944,13 +1021,20 @@ struct StudioView: View {
                 s.changed = true
             })
     }
+    // The layout that already uses a key, so the menu can name it.
+    private func keyOwner(_ key: String) -> String? {
+        s.layouts.first(where: { $0.id != s.draft.id && $0.shortcut == key })?.name
+    }
+    private func keyTitle(_ key: String) -> String {
+        if let name = keyOwner(key) { return "⌃⌥⌘ " + key + " — " + name }
+        return "⌃⌥⌘ " + key
+    }
     private var shortcutMenu: some View {
         Menu {
             Picker("Shortcut", selection: shortcutBinding) {
                 Text("No shortcut").tag("")
                 ForEach(letterCodes.keys.sorted(), id: \.self) { key in
-                    Text("⌃⌥⌘ " + key).tag(key).disabled(
-                        s.layouts.contains { $0.id != s.draft.id && $0.shortcut == key })
+                    Text(keyTitle(key)).tag(key).disabled(keyOwner(key) != nil)
                 }
             }.pickerStyle(.inline)
         } label: {
@@ -996,8 +1080,7 @@ struct StudioView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "slider.horizontal.3")
-                    Text("Tile " + String(s.selected + 1))
-                        .contentTransition(motion.reduce ? .opacity : .numericText())
+                    Text("Tile " + String(s.selected + 1)).contentTransition(motion.roll)
                 }
             }.buttonStyle(QuietStyle()).popover(isPresented: $inspector, arrowEdge: .top) { inspectorBody }
             .help("Resize, split or remove the selected tile")
