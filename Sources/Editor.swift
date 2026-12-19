@@ -230,47 +230,338 @@ final class Studio: ObservableObject {
         changed = true
     }
 }
-struct Diagram: View {
-    let boxes: [CGRect]
-    var selection: Int? = nil
-    var miniature = false
-    var glyph = Color.primary
-    var names: [String] = []
-    var choose: ((Int) -> Void)? = nil
+private typealias LocalState = SwiftUI.State<Bool>
+private typealias LocalCount = SwiftUI.State<Int>
+
+private struct Motion {
+    var reduce = false
+    var morph: Animation? { reduce ? nil : .snappy(duration: 0.3) }
+    var glide: Animation? { reduce ? nil : .snappy(duration: 0.24) }
+    var fade: Animation { .easeOut(duration: reduce ? 0.12 : 0.2) }
+    var row: AnyTransition {
+        reduce ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: -6)), removal: .opacity)
+    }
+    var swap: AnyTransition { reduce ? .opacity : .opacity.combined(with: .scale(scale: 0.6)) }
+    var status: AnyTransition { reduce ? .opacity : .opacity.combined(with: .offset(y: 4)) }
+}
+
+private func wash(_ amount: Double) -> some ShapeStyle { HierarchicalShapeStyle.quaternary.opacity(amount) }
+
+private let icons = NSCache<NSString, NSImage>()
+
+private func appIcon(_ bundle: String) -> NSImage? {
+    if bundle.isEmpty { return nil }
+    if let cached = icons.object(forKey: bundle as NSString) { return cached }
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return nil }
+    let image = NSWorkspace.shared.icon(forFile: url.path)
+    icons.setObject(image, forKey: bundle as NSString)
+    return image
+}
+
+private struct Face {
+    var name = ""
+    var detail = ""
+    var app = ""
+    var missing = false
+    var blank = false
+    var short: String { blank ? "New tab" : name }
+    var label: String {
+        if name.isEmpty { return "Choose window" }
+        return detail.isEmpty ? name : name + "  ·  " + detail
+    }
+}
+
+private struct QuietStyle: ButtonStyle {
+    var padding: CGFloat = 7
+    func makeBody(configuration: Configuration) -> some View {
+        QuietLabel(configuration: configuration, padding: padding)
+    }
+}
+
+private struct QuietLabel: View {
+    let configuration: ButtonStyleConfiguration
+    let padding: CGFloat
+    @LocalState private var hover = false
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
-        GeometryReader { g in
-            ForEach(Array(boxes.indices), id: \.self) { i in
-                let b = boxes[i]
-                let gap: CGFloat = miniature ? 1.8 : 5
-                let w = max(1, g.size.width * b.width - gap)
-                let h = max(1, g.size.height * b.height - gap)
-                let active = selection == i
-                ZStack {
-                    RoundedRectangle(cornerRadius: miniature ? 2 : 8).fill(
-                        miniature ? glyph : (active ? accent.opacity(0.15) : Color.white.opacity(0.045)))
-                    if !miniature {
-                        RoundedRectangle(cornerRadius: 8).stroke(
-                            active ? accent : Color.white.opacity(0.18), lineWidth: active ? 1.5 : 1)
-                        if w > 18 && h > 18 {
-                            VStack(spacing: 4) {
-                                Text("\(i+1)").font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(active ? ink : muted).frame(width: 24, height: 24)
-                                    .background(active ? accent : Color.white.opacity(0.09), in: Circle())
-                                if h > 52 && w > 48 && i < names.count && !names[i].isEmpty {
-                                    Text(names[i]).foregroundStyle(muted).font(.caption).lineLimit(1)
-                                        .truncationMode(.tail).padding(.horizontal, 4)
-                                }
-                            }
-                        }
-                    }
-                }.frame(width: w, height: h).contentShape(Rectangle()).onTapGesture { choose?(i) }
-                    .position(x: b.midX * g.size.width, y: b.midY * g.size.height)
+        configuration.label
+            .font(.system(size: 12))
+            .foregroundStyle(tone)
+            .padding(.horizontal, padding)
+            .frame(minWidth: 24, minHeight: 24)
+            .background(wash(level), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: hover)
+    }
+    private var tone: HierarchicalShapeStyle {
+        if !enabled { return .tertiary }
+        return hover || configuration.isPressed ? .primary : .secondary
+    }
+    private var level: Double {
+        if !enabled { return 0 }
+        if configuration.isPressed { return 1 }
+        return hover ? 0.6 : 0
+    }
+}
+
+private struct Hover: ViewModifier {
+    var radius: CGFloat = 6
+    @LocalState private var on = false
+    func body(content: Content) -> some View {
+        content
+            .background(wash(on ? 0.45 : 0), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .onHover { on = $0 }
+            .animation(.easeOut(duration: 0.12), value: on)
+    }
+}
+
+private struct Thumb: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(Color(nsColor: .controlColor))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.14), radius: 1, y: 0.5)
+            .padding(2)
+    }
+}
+
+private struct Glyph: View {
+    let boxes: [CGRect]
+    var body: some View {
+        Canvas { context, size in
+            for b in boxes {
+                let r = CGRect(
+                    x: b.minX * size.width + 0.75, y: b.minY * size.height + 0.75,
+                    width: max(1, b.width * size.width - 1.5), height: max(1, b.height * size.height - 1.5))
+                context.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .foreground)
             }
+        }
+        .frame(width: 18, height: 12)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct PatternSegment: View {
+    let pattern: Pattern
+    let selected: Bool
+    let space: Namespace.ID
+    let action: () -> Void
+    @LocalState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            Glyph(boxes: pattern.boxes)
+                .foregroundStyle(tone)
+                .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24)
+                .background {
+                    if selected { Thumb().matchedGeometryEffect(id: "pattern", in: space) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .help(pattern.rawValue)
+        .accessibilityLabel(pattern.rawValue)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private var tone: HierarchicalShapeStyle { selected || hover ? .primary : .secondary }
+}
+
+private struct DisplaySegment: View {
+    let display: Display
+    let selected: Bool
+    let space: Namespace.ID
+    let action: () -> Void
+    @LocalState private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: display.portrait ? "rectangle.portrait" : "display")
+                    .font(.system(size: 11))
+                Text(display.name).lineLimit(1)
+                if !display.online {
+                    Image(systemName: "bolt.slash").font(.system(size: 10))
+                }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(tone)
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .background {
+                if selected { Thumb().matchedGeometryEffect(id: "display", in: space) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .help(display.online ? "Edit " + display.name : "Display disconnected")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private var tone: HierarchicalShapeStyle {
+        if !display.online { return .tertiary }
+        return selected || hover ? .primary : .secondary
+    }
+}
+
+private struct FaceIcon: View {
+    let face: Face
+    let size: CGFloat
+    var body: some View {
+        if face.missing {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: size * 0.72))
+                .foregroundStyle(.orange)
+                .frame(width: size, height: size)
+        } else if let image = appIcon(face.app) {
+            Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
+        } else {
+            Image(systemName: face.blank ? "plus.rectangle" : "macwindow")
+                .font(.system(size: size * 0.72))
+                .foregroundStyle(.secondary)
+                .frame(width: size, height: size)
         }
     }
 }
+
+private struct TileCell: View {
+    let face: Face
+    let number: Int
+    let selected: Bool
+    let size: CGSize
+    let motion: Motion
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(fill)
+            content.padding(3)
+        }
+        .geometryGroup()
+    }
+    private var fill: AnyShapeStyle {
+        if selected { return AnyShapeStyle(Color.accentColor.opacity(0.2)) }
+        return scheme == .dark ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.white)
+    }
+    @ViewBuilder private var content: some View {
+        if face.name.isEmpty {
+            Text(String(number))
+                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                .foregroundStyle(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+                .transition(motion.swap)
+        } else {
+            VStack(spacing: 3) {
+                FaceIcon(face: face, size: 18)
+                    .id(face.app + (face.missing ? "!" : ""))
+                    .transition(motion.swap)
+                if size.width >= 44 && size.height >= 40 {
+                    Text(face.short)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .contentTransition(.opacity)
+                }
+            }
+            .transition(motion.swap)
+        }
+    }
+}
+
+private struct TileMap: View {
+    let boxes: [CGRect]
+    let faces: [Face]
+    let selected: Int
+    let motion: Motion
+    let choose: (Int) -> Void
+    var body: some View {
+        GeometryReader { g in
+            let frames = boxes.map { place($0, g.size) }
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(wash(0.6))
+                ForEach(frames.indices, id: \.self) { i in
+                    cell(i, frames[i])
+                }
+                if frames.indices.contains(selected) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 1.5)
+                        .frame(width: frames[selected].width, height: frames[selected].height)
+                        .position(x: frames[selected].midX, y: frames[selected].midY)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .animation(motion.morph, value: boxes)
+        .animation(motion.glide, value: selected)
+    }
+    private func cell(_ i: Int, _ r: CGRect) -> some View {
+        let face = i < faces.count ? faces[i] : Face()
+        return TileCell(face: face, number: i + 1, selected: i == selected, size: r.size, motion: motion)
+            .frame(width: r.width, height: r.height)
+            .contentShape(Rectangle())
+            .onTapGesture { choose(i) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Tile " + String(i + 1) + ", " + face.label)
+            .accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
+            .position(x: r.midX, y: r.midY)
+    }
+    private func place(_ b: CGRect, _ size: CGSize) -> CGRect {
+        let pad: CGFloat = 3
+        let gap: CGFloat = 3
+        let w = max(0, size.width - pad * 2)
+        let h = max(0, size.height - pad * 2)
+        return CGRect(
+            x: pad + b.minX * w + gap / 2, y: pad + b.minY * h + gap / 2,
+            width: max(2, b.width * w - gap), height: max(2, b.height * h - gap))
+    }
+}
+
+private struct RowLabel: View {
+    let face: Face
+    let motion: Motion
+    var body: some View {
+        HStack(spacing: 6) {
+            if !face.name.isEmpty {
+                FaceIcon(face: face, size: 16)
+                    .id(face.app + (face.missing ? "!" : ""))
+                    .transition(motion.swap)
+                    .accessibilityHidden(true)
+            }
+            title
+                .contentTransition(.opacity)
+                .animation(motion.fade, value: face.label)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .font(.system(size: 13))
+        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+    @ViewBuilder private var title: some View {
+        if face.name.isEmpty {
+            Text("Choose window").foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 5) {
+                Text(face.name)
+                    .foregroundStyle(face.missing ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
+                    .layoutPriority(1)
+                if !face.detail.isEmpty {
+                    Text(face.detail)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                }
+            }
+            .lineLimit(1)
+        }
+    }
+}
+
 struct CaptureView: View {
     @ObservedObject var s: Studio
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var candidates: [Candidate] {
         s.localChoices.filter { c in
@@ -279,99 +570,88 @@ struct CaptureView: View {
                 && f.width * f.height >= c.frame.width * c.frame.height * 0.45
         }
     }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Capture \(s.display.name)").font(.title2.bold())
-            Text(
-                "Select the windows to remember at their current sizes and positions. This replaces the tiles on this display."
-            ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if candidates.isEmpty {
-                Text("No resizable windows found. Open a window on this display and refresh.").frame(
-                    maxWidth: .infinity, minHeight: 140)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(candidates) { c in
-                            Toggle(
-                                isOn: Binding(
-                                    get: { s.checked.contains(c.id) },
-                                    set: { if $0 { s.checked.insert(c.id) } else { s.checked.remove(c.id) } })
-                            ) {
-                                HStack {
-                                    Text(c.label).lineLimit(1).truncationMode(.middle)
-                                    Spacer()
-                                    Text("\(Int(c.frame.width)) × \(Int(c.frame.height))").monospacedDigit()
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }.help(c.label)
+    @ViewBuilder private var list: some View {
+        if candidates.isEmpty {
+            Text("No resizable windows found. Open a window on this display and refresh.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 132)
+                .background(wash(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(candidates) { c in
+                        Toggle(
+                            isOn: Binding(
+                                get: { s.checked.contains(c.id) },
+                                set: { if $0 { s.checked.insert(c.id) } else { s.checked.remove(c.id) } })
+                        ) {
+                            HStack(spacing: 8) {
+                                Text(c.label).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 4)
+                                Text("\(Int(c.frame.width)) × \(Int(c.frame.height))")
+                                    .font(.system(size: 11).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                    }.padding(12)
-                }.frame(height: 235).background(
-                    Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                        .toggleStyle(.checkbox)
+                        .frame(height: 24)
+                        .help(c.label)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
             }
-            HStack {
+            .frame(height: 132)
+            .background(wash(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Capture " + s.display.name).font(.system(size: 13, weight: .semibold))
+                Text(
+                    "Select the windows to remember at their current sizes and positions. This replaces the tiles on this display."
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            list
+            HStack(spacing: 8) {
                 Button("Refresh") {
                     s.refresh()
                     s.checked.removeAll()
                 }
                 Spacer()
                 Button("Cancel") { s.capture = false }.keyboardShortcut(.cancelAction)
-                Button("Capture \(s.checked.count)") {
+                Button {
                     s.captureWindows(candidates.filter { s.checked.contains($0.id) })
-                }.disabled(s.checked.isEmpty).keyboardShortcut(.defaultAction)
+                } label: {
+                    Text("Capture \(s.checked.count)")
+                        .contentTransition(reduceMotion ? .opacity : .numericText())
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(s.checked.isEmpty)
             }
-        }.padding(22).frame(width: 530)
-    }
-}
-private typealias LocalState = SwiftUI.State<Bool>
-private let ink = Color(red: 0.094, green: 0.098, blue: 0.113)
-private let accent = Color(red: 0.65, green: 0.64, blue: 1)
-private let soft = Color.white.opacity(0.055)
-private let muted = Color.white.opacity(0.62)
-
-private struct ToolIcon: View {
-    let symbol: String
-    var caption: String = ""
-    @LocalState private var hover = false
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .medium)).accessibilityHidden(
-                !caption.isEmpty)
-            if !caption.isEmpty {
-                Text(caption).font(.system(size: 12, weight: .medium)).lineLimit(1).fixedSize()
-            }
+            .animation(.easeOut(duration: 0.2), value: s.checked.count)
         }
-        .foregroundStyle(hover ? Color.white : muted)
-        .padding(.horizontal, caption.isEmpty ? 6 : 9).frame(minWidth: 29, minHeight: 29)
-        .background(hover ? soft : Color.clear, in: RoundedRectangle(cornerRadius: 7))
-        .fixedSize().contentShape(Rectangle()).onHover { hover = $0 }
+        .padding(16)
+        .frame(width: 400)
     }
 }
-private struct Preset: View {
-    let pattern: Pattern
-    let selected: Bool
-    @LocalState private var hover = false
-    var body: some View {
-        Diagram(
-            boxes: pattern.boxes, miniature: true,
-            glyph: selected ? accent : Color.white.opacity(hover ? 0.96 : 0.54)
-        )
-        .frame(width: 26, height: 17)
-        .frame(maxWidth: .infinity, minHeight: 34)
-        .background(
-            selected ? accent.opacity(0.16) : (hover ? soft : Color.clear),
-            in: RoundedRectangle(cornerRadius: 8)
-        )
-        .contentShape(Rectangle())
-        .onHover { hover = $0 }
-        .accessibilityElement(children: .ignore).accessibilityLabel(pattern.rawValue)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
+
 struct StudioView: View {
     @ObservedObject var s: Studio
     @FocusState private var renaming: Bool
     @LocalState private var inspector = false
+    @LocalState private var nameHover = false
+    @LocalCount private var captureTick = 0
+    @LocalCount private var refreshTick = 0
+    @Namespace private var space
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var motion: Motion { Motion(reduce: reduceMotion) }
     private var ready: Bool {
         guard s.trusted && s.validation.isEmpty else { return false }
         let online = Set(s.displays.filter { $0.online }.map(\.id))
@@ -386,65 +666,118 @@ struct StudioView: View {
         if s.draft.count > 0 || s.draft.cleanName.isEmpty { return s.validation }
         return ""
     }
-    private func newLayout() {
-        s.load(Studio.blank(s.display.online ? s.display : s.displays[0]))
+    private var applyHelp: String {
+        if s.draft.count == 0 { return "Choose a window to enable Apply" }
+        return s.applyAll ? "Save and apply all displays" : "Save and apply to " + s.display.name + " only"
     }
-    private var title: some View {
-        HStack(spacing: 8) {
-            Menu {
-                Button("New Layout", action: newLayout).keyboardShortcut("n")
-                if !s.layouts.isEmpty {
-                    Divider()
-                    ForEach(s.layouts) { l in
-                        Button {
-                            s.load(l)
-                        } label: {
-                            let caption = l.name + (l.shortcut.isEmpty ? "" : "    ⌃⌥⌘" + l.shortcut)
-                            if l.id == s.draft.id {
-                                Label(caption, systemImage: "checkmark")
-                            } else {
-                                Text(caption)
-                            }
-                        }
+    private func newLayout() {
+        withAnimation(motion.morph) { s.load(Studio.blank(s.display.online ? s.display : s.displays[0])) }
+    }
+    private func face(_ t: Tile) -> Face {
+        guard let ref = t.window else { return Face() }
+        if ref.isBlankDia { return Face(name: "Blank Dia Tab", app: ref.app, blank: true) }
+        guard let c = resolve(ref, in: s.choices), owner(c.frame, s.displays) == s.current.id else {
+            return Face(name: ref.name.isEmpty ? "Window" : ref.name, detail: ref.title, app: ref.app, missing: true)
+        }
+        var rest = c.label.hasPrefix(c.ref.name) ? String(c.label.dropFirst(c.ref.name.count)) : c.label
+        if rest.hasPrefix("  ·  ") { rest.removeFirst(5) }
+        let name = c.ref.name.isEmpty ? "Window" : c.ref.name
+        return Face(name: name, detail: rest.trimmingCharacters(in: .whitespaces), app: c.ref.app)
+    }
+    private func assign(_ ref: WindowRef?, _ i: Int) {
+        withAnimation(motion.morph) { s.assign(ref, i) }
+    }
+    private func select(_ i: Int) {
+        withAnimation(motion.glide) { s.selected = i }
+    }
+    private func capture() {
+        if !motion.reduce { captureTick += 1 }
+        s.refresh()
+        if s.trusted && s.display.online { s.capture = true }
+    }
+    private func refresh() {
+        if !motion.reduce { refreshTick += 1 }
+        s.refresh()
+    }
+
+    private var nameBinding: Binding<String> {
+        Binding(
+            get: { s.draft.name },
+            set: {
+                s.draft.name = String($0.prefix(52))
+                s.error = ""
+                s.changed = true
+            })
+    }
+    private var nameField: some View {
+        Text(s.draft.name.isEmpty ? "Layout name" : s.draft.name)
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+            .padding(.leading, 6)
+            .padding(.trailing, 8)
+            .hidden()
+            .overlay(alignment: .leading) {
+                TextField("Layout name", text: nameBinding)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 6)
+                    .focused($renaming)
+                    .onSubmit { renaming = false }
+                    .accessibilityLabel("Layout name")
+                    .help("Click to rename")
+            }
+            .frame(height: 24)
+            .background(wash(renaming ? 1 : nameHover ? 0.55 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .onHover { nameHover = $0 }
+            .animation(.easeOut(duration: 0.12), value: nameHover)
+            .animation(.easeOut(duration: 0.12), value: renaming)
+    }
+    @ViewBuilder private var layoutItems: some View {
+        Button("New Layout", action: newLayout).keyboardShortcut("n")
+        if !s.layouts.isEmpty {
+            Divider()
+            ForEach(s.layouts) { l in
+                Button {
+                    withAnimation(motion.morph) { s.load(l) }
+                } label: {
+                    let caption = l.name + (l.shortcut.isEmpty ? "" : "    ⌃⌥⌘" + l.shortcut)
+                    if l.id == s.draft.id {
+                        Label(caption, systemImage: "checkmark")
+                    } else {
+                        Text(caption)
                     }
                 }
-                Divider()
-                Button("Rename") { renaming = true }
-                Button("Duplicate") { s.load(s.draft, copy: true) }.disabled(!s.existing)
-                Button("Save Without Applying") { s.save(apply: false) }.keyboardShortcut("s").disabled(
-                    !s.validation.isEmpty)
-                if s.existing {
-                    Divider()
-                    Button("Delete Layout…", role: .destructive) { s.deleting = true }
-                }
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "square.stack.3d.up").font(.system(size: 16, weight: .medium))
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                        .accessibilityHidden(true)
-                }.foregroundStyle(accent).frame(width: 42, height: 32).contentShape(Rectangle())
-            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel(
-                "Layouts"
-            ).help("Open or manage layouts")
-            TextField(
-                "Layout name",
-                text: Binding(
-                    get: { s.draft.name },
-                    set: {
-                        s.draft.name = String($0.prefix(52))
-                        s.error = ""
-                        s.changed = true
-                    })
-            )
-            .textFieldStyle(.plain).font(.system(size: 20, weight: .semibold)).focused($renaming)
-            .accessibilityLabel("Layout name").help("Click to rename").onSubmit { renaming = false }
-            .frame(minWidth: 112, maxWidth: .infinity, alignment: .leading)
-            Button(action: newLayout) { ToolIcon(symbol: "plus") }.buttonStyle(.plain).accessibilityLabel(
-                "New Layout"
-            ).help("New layout  ⌘N")
-            Divider().frame(height: 19).padding(.horizontal, 4)
-            displayPicker
+            }
         }
+        Divider()
+        Button("Rename") { renaming = true }
+        Button("Duplicate") { withAnimation(motion.morph) { s.load(s.draft, copy: true) } }.disabled(!s.existing)
+        Button("Save Without Applying") { s.save(apply: false) }.keyboardShortcut("s").disabled(
+            !s.validation.isEmpty)
+        if s.draft.pages.count > 1 && s.current.configured {
+            Button("Remove " + s.display.name + " from Layout") {
+                withAnimation(motion.morph) { s.removeDisplay() }
+            }
+        }
+        if s.existing {
+            Divider()
+            Button("Delete Layout…", role: .destructive) { s.deleting = true }
+        }
+    }
+    private var layoutsMenu: some View {
+        Menu {
+            layoutItems
+        } label: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .bold))
+                .frame(width: 24, height: 24)
+        }
+        .menuStyle(.button)
+        .buttonStyle(QuietStyle(padding: 0))
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Layouts")
+        .help("Switch, duplicate or delete layouts")
     }
     @ViewBuilder private var displayPicker: some View {
         if s.targets.count > 2 {
@@ -452,289 +785,363 @@ struct StudioView: View {
                 "Display",
                 selection: Binding(
                     get: { s.current.id },
-                    set: { id in if let d = s.targets.first(where: { $0.id == id }) { s.pick(d) } })
+                    set: { id in
+                        if let d = s.targets.first(where: { $0.id == id }) { withAnimation(motion.morph) { s.pick(d) } }
+                    })
             ) {
                 ForEach(s.targets) { d in Text(d.name + (d.online ? "" : " · Offline")).tag(d.id) }
-            }.labelsHidden().frame(width: 175)
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .frame(width: 160)
         } else {
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 ForEach(s.targets) { d in
-                    let selected = d.id == s.current.id
-                    Button {
-                        s.pick(d)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: d.portrait ? "rectangle.portrait" : "display")
-                            Text(d.name).lineLimit(1)
-                            if !d.online { Image(systemName: "bolt.slash") }
-                        }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 11).frame(height: 28)
-                            .foregroundStyle(selected ? Color.white : muted)
-                            .background(
-                                selected ? Color.white.opacity(0.12) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 7)
-                            )
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain).help(d.online ? "Edit " + d.name : "Display disconnected")
-                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    DisplaySegment(display: d, selected: d.id == s.current.id, space: space) {
+                        withAnimation(motion.morph) { s.pick(d) }
+                    }
                 }
-            }.padding(3).background(Color.black.opacity(0.23), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .background(wash(0.7), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .animation(motion.glide, value: s.current.id)
         }
     }
-    private var toolbar: some View {
-        HStack(spacing: 4) {
+    private var titleBar: some View {
+        HStack(spacing: 2) {
+            HStack(spacing: 0) {
+                nameField
+                layoutsMenu
+            }
+            Spacer(minLength: 12)
+            displayPicker.layoutPriority(1)
+        }
+        .padding(.leading, 78)
+        .padding(.trailing, 16)
+    }
+
+    private var patterns: some View {
+        HStack(spacing: 0) {
             ForEach(Pattern.allCases) { p in
-                Button {
-                    s.switchPattern(p)
-                } label: {
-                    Preset(pattern: p, selected: s.current.pattern == p)
+                PatternSegment(pattern: p, selected: s.current.pattern == p, space: space) {
+                    withAnimation(motion.morph) { s.switchPattern(p) }
                 }
-                .buttonStyle(.plain).help(p.rawValue).accessibilityLabel(p.rawValue)
             }
-            Divider().frame(height: 18).padding(.horizontal, 9)
-            Button {
-                s.refresh()
-                if s.trusted && s.display.online { s.capture = true }
-            } label: {
-                ToolIcon(symbol: "viewfinder", caption: "Capture")
-            }
-            .buttonStyle(.plain).help("Capture windows on " + s.display.name).disabled(
-                !s.trusted || !s.display.online)
-            Button {
-                s.refresh()
-            } label: {
-                ToolIcon(symbol: "arrow.clockwise")
-            }.buttonStyle(.plain).keyboardShortcut("r").help("Refresh windows  ⌘R").accessibilityLabel(
-                "Refresh")
         }
+        .background(wash(0.7), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .animation(motion.glide, value: s.current.pattern)
     }
-    private func name(_ tile: Tile) -> String {
-        guard let ref = tile.window else { return "" }
-        if ref.isBlankDia { return "New tab" }
-        return (resolve(ref, in: s.choices)?.ref ?? ref).name
+    private var tools: some View {
+        HStack(spacing: 2) {
+            Spacer(minLength: 0)
+            Button(action: capture) {
+                HStack(spacing: 5) {
+                    Image(systemName: "viewfinder").symbolEffect(.bounce, value: captureTick)
+                    Text("Capture")
+                }
+            }
+            .buttonStyle(QuietStyle())
+            .disabled(!s.trusted || !s.display.online)
+            .help("Capture windows on " + s.display.name)
+            Button(action: refresh) {
+                Image(systemName: "arrow.clockwise").symbolEffect(.bounce, value: refreshTick)
+            }
+            .buttonStyle(QuietStyle(padding: 0))
+            .keyboardShortcut("r")
+            .help("Refresh windows  ⌘R")
+            .accessibilityLabel("Refresh")
+        }
+        .frame(height: 24)
     }
     private var preview: some View {
-        let ratio = s.display.frame.width / max(1, s.display.frame.height)
-        return Diagram(
-            boxes: s.current.tiles.map(\.box), selection: s.selected, names: s.current.tiles.map(name),
-            choose: { s.selected = $0 }
+        let f = s.display.frame
+        let ratio = f.width / max(1, f.height)
+        let tiles = s.current.tiles
+        return TileMap(
+            boxes: tiles.map(\.box), faces: tiles.map(face), selected: s.selected, motion: motion,
+            choose: { i in select(i) }
         )
-        .aspectRatio(ratio, contentMode: .fit).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.21), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.white.opacity(0.055)))
+        .aspectRatio(ratio, contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(8)
+        .background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(motion.morph, value: ratio)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Layout preview")
     }
-    private func tileRow(_ i: Int, _ t: Tile) -> some View {
-        let found = t.window.flatMap { resolve($0, in: s.choices) }.flatMap {
-            owner($0.frame, s.displays) == s.current.id ? $0 : nil
+    @ViewBuilder private func windowMenu(_ i: Int) -> some View {
+        let t = s.current.tiles[i]
+        let found = t.window.flatMap { resolve($0, in: s.choices) }
+        Button {
+            assign(.blankDia, i)
+        } label: {
+            Label("Blank Dia Tab", systemImage: t.window?.isBlankDia == true ? "checkmark" : "plus.rectangle")
         }
-        let missing = t.window != nil && t.window?.isBlankDia != true && found == nil
-        let title =
-            found?.label
-            ?? (t.window?.isBlankDia == true ? "Blank Dia Tab" : t.window?.label ?? "Choose window")
-        let selected = s.selected == i
-        return HStack(spacing: 7) {
+        Button("Leave Empty") { assign(nil, i) }
+        Divider()
+        ForEach(s.localChoices) { c in
             Button {
-                s.selected = i
+                assign(c.ref, i)
             } label: {
-                Text(String(i + 1)).font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .frame(width: 23, height: 23).foregroundStyle(selected ? ink : muted)
-                    .background(selected ? accent : Color.white.opacity(0.09), in: Circle())
-            }.buttonStyle(.plain).accessibilityLabel("Select tile " + String(i + 1)).help(
-                "Select tile " + String(i + 1))
-            Menu {
-                Button {
-                    s.assign(.blankDia, i)
-                } label: {
-                    Label(
-                        "Blank Dia Tab",
-                        systemImage: t.window?.isBlankDia == true ? "checkmark" : "plus.rectangle")
-                }
-                Button("Leave Empty") { s.assign(nil, i) }
-                Divider()
-                ForEach(s.localChoices) { c in
-                    Button {
-                        s.assign(c.ref, i)
-                    } label: {
-                        if found?.id == c.id {
-                            Label(String(c.label.prefix(85)), systemImage: "checkmark")
-                        } else {
-                            Text(String(c.label.prefix(85)))
-                        }
-                    }
-                }
-                if s.localChoices.isEmpty {
-                    Text(s.trusted ? "No windows on this display" : "Window access required")
-                }
-                Divider()
-                Button("Refresh Windows") { s.refresh() }
-            } label: {
-                HStack(spacing: 7) {
-                    if missing {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                    } else if let ref = t.window,
-                        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: ref.app)
-                    {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(
-                            width: 17, height: 17
-                        ).accessibilityHidden(true)
-                    }
-                    Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(t.window == nil ? muted : Color.white)
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(muted).accessibilityHidden(true)
-                }.padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 37, alignment: .leading)
-                    .contentShape(Rectangle())
-            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(
-                "Tile " + String(i + 1) + ", " + title
-            ).help(missing ? "Closed or on another display · " + title : title)
-        }.padding(.horizontal, 10).frame(height: 42)
-            .background(selected ? accent.opacity(0.10) : soft, in: RoundedRectangle(cornerRadius: 10))
-    }
-    private var board: some View {
-        GeometryReader { g in
-            HStack(spacing: 18) {
-                preview.frame(width: floor(g.size.width * 0.48))
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        VStack(spacing: 7) {
-                            ForEach(Array(s.current.tiles.enumerated()), id: \.element.id) { i, t in
-                                tileRow(i, t).id(i)
-                            }
-                        }.frame(minHeight: g.size.height, alignment: .center)
-                    }.scrollBounceBehavior(.basedOnSize).onChange(of: s.selected) { _, i in proxy.scrollTo(i)
-                    }
+                if found?.id == c.id {
+                    Label(String(c.label.prefix(85)), systemImage: "checkmark")
+                } else {
+                    Text(String(c.label.prefix(85)))
                 }
             }
-        }.frame(minHeight: 191)
+        }
+        if s.localChoices.isEmpty {
+            Text(s.trusted ? "No windows on this display" : "Window access required")
+        }
+        Divider()
+        Button("Refresh Windows", action: refresh)
     }
+    private func row(_ i: Int) -> some View {
+        let f = face(s.current.tiles[i])
+        let selected = s.selected == i
+        return HStack(spacing: 2) {
+            Button {
+                select(i)
+            } label: {
+                Text(String(i + 1))
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(selected ? Color.white : Color.secondary)
+                    .frame(width: 16, height: 16)
+                    .background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary), in: Circle())
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Select tile " + String(i + 1))
+            .help("Select tile " + String(i + 1))
+            Menu {
+                windowMenu(i)
+            } label: {
+                RowLabel(face: f, motion: motion)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Tile " + String(i + 1) + ", " + f.label)
+            .help(f.missing ? "Closed or on another display · " + f.label : f.label)
+        }
+        .padding(.leading, 2)
+        .padding(.trailing, 8)
+        .frame(height: 28)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(.quaternary)
+                    .matchedGeometryEffect(id: "row", in: space)
+            }
+        }
+        .modifier(Hover())
+    }
+    private var rows: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(s.current.tiles.indices, id: \.self) { i in
+                        row(i).id(i).transition(motion.row)
+                    }
+                }
+                .padding(4)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: s.selected) { _, i in proxy.scrollTo(i) }
+        }
+        .background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(motion.glide, value: s.selected)
+    }
+    private func board(_ width: CGFloat) -> some View {
+        let left = max(228, floor((width - 48) * 0.46))
+        return HStack(alignment: .top, spacing: 16) {
+            VStack(spacing: 12) {
+                patterns
+                preview
+            }
+            .frame(width: left)
+            VStack(spacing: 12) {
+                tools
+                rows
+            }
+        }
+    }
+
     private var inspectorBody: some View {
-        let box = s.current.tiles[s.selected].box
-        return VStack(alignment: .leading, spacing: 14) {
-            Text("Tile " + String(s.selected + 1)).font(.headline)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
-                ForEach(0..<4, id: \.self) { i in
-                    let value = [box.minX, box.minY, box.width, box.height][i] * 100
+        let i = min(max(0, s.selected), s.current.tiles.count - 1)
+        let box = s.current.tiles[i].box
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Tile " + String(i + 1)).font(.system(size: 13, weight: .semibold))
+            Grid(alignment: .leading, horizontalSpacing: 6, verticalSpacing: 8) {
+                ForEach(0..<4, id: \.self) { f in
+                    let value = [box.minX, box.minY, box.width, box.height][f] * 100
                     GridRow {
-                        Text(["Left", "Top", "Width", "Height"][i]).foregroundStyle(.secondary)
+                        Text(["Left", "Top", "Width", "Height"][f])
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, alignment: .leading)
                         TextField(
-                            "", value: Binding<Double>(get: { Double(value) }, set: { s.adjust(i, $0) }),
+                            "",
+                            value: Binding<Double>(
+                                get: { Double(value) },
+                                set: { v in withAnimation(motion.morph) { s.adjust(f, v) } }),
                             format: .number.precision(.fractionLength(0...1))
-                        ).frame(width: 70)
-                        Text("%")
+                        )
+                        .font(.system(size: 13).monospacedDigit())
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 52)
+                        Text("%").foregroundStyle(.secondary)
                         Stepper(
-                            "", onIncrement: { s.adjust(i, value + 1) },
-                            onDecrement: { s.adjust(i, value - 1) }
-                        ).labelsHidden()
+                            "",
+                            onIncrement: { withAnimation(motion.morph) { s.adjust(f, Double(value) + 1) } },
+                            onDecrement: { withAnimation(motion.morph) { s.adjust(f, Double(value) - 1) } }
+                        )
+                        .labelsHidden()
                     }
                 }
             }
             Divider()
-            HStack {
+            HStack(spacing: 8) {
                 Menu("Split") {
-                    Button("Side by Side") { s.split(false) }.disabled(box.width < 0.15)
-                    Button("Top and Bottom") { s.split(true) }.disabled(box.height < 0.15)
+                    Button("Side by Side") { withAnimation(motion.morph) { s.split(false) } }.disabled(box.width < 0.15)
+                    Button("Top and Bottom") { withAnimation(motion.morph) { s.split(true) } }.disabled(
+                        box.height < 0.15)
                 }
+                .fixedSize()
+                Spacer(minLength: 0)
                 Button("Remove") {
                     var tiles = s.current.tiles
-                    tiles.remove(at: s.selected)
-                    s.setTiles(tiles)
+                    tiles.remove(at: i)
                     inspector = false
-                }.disabled(s.current.tiles.count < 2)
+                    withAnimation(motion.morph) { s.setTiles(tiles) }
+                }
+                .disabled(s.current.tiles.count < 2)
             }
-        }.padding(18).frame(width: 238)
+        }
+        .padding(12)
+        .frame(width: 200)
     }
-    private var shortcuts: some View {
+    private var shortcutBinding: Binding<String> {
+        Binding(
+            get: { s.draft.shortcut },
+            set: {
+                s.draft.shortcut = $0
+                s.error = ""
+                s.changed = true
+            })
+    }
+    private var shortcutMenu: some View {
         Menu {
-            Picker(
-                "Shortcut",
-                selection: Binding(
-                    get: { s.draft.shortcut },
-                    set: {
-                        s.draft.shortcut = $0
-                        s.error = ""
-                        s.changed = true
-                    })
-            ) {
+            Picker("Shortcut", selection: shortcutBinding) {
                 Text("No shortcut").tag("")
                 ForEach(letterCodes.keys.sorted(), id: \.self) { key in
                     Text("⌃⌥⌘ " + key).tag(key).disabled(
                         s.layouts.contains { $0.id != s.draft.id && $0.shortcut == key })
                 }
-            }.pickerStyle(.inline)
+            }
+            .pickerStyle(.inline)
         } label: {
-            ToolIcon(
-                symbol: "keyboard", caption: s.draft.shortcut.isEmpty ? "Shortcut" : "⌃⌥⌘ " + s.draft.shortcut
-            )
+            HStack(spacing: 5) {
+                Image(systemName: "keyboard")
+                Text(s.draft.shortcut.isEmpty ? "Shortcut" : "⌃⌥⌘" + s.draft.shortcut)
+                    .contentTransition(.opacity)
+            }
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Set layout shortcut")
+        .menuStyle(.button)
+        .buttonStyle(QuietStyle())
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Set layout shortcut")
+        .animation(motion.fade, value: s.draft.shortcut)
+    }
+    private var status: some View {
+        let text = warning
+        return ZStack(alignment: .trailing) {
+            if !text.isEmpty {
+                Text(text)
+                    .font(.system(size: 11))
+                    .foregroundStyle(s.error.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.trailing)
+                    .help(text)
+                    .id(text)
+                    .transition(motion.status)
+            } else if s.multi && s.trusted {
+                Toggle("All displays", isOn: $s.allDisplays)
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 11))
+                    .controlSize(.small)
+                    .help("Off applies only to " + s.display.name)
+                    .transition(motion.status)
+            }
+        }
+        .animation(motion.fade, value: text)
+        .animation(motion.fade, value: s.multi && s.trusted)
+    }
+    @ViewBuilder private var primary: some View {
+        if !s.trusted {
+            Button("Allow window access…") { access() }
+                .buttonStyle(.borderedProminent)
+                .help("Open Device Control and Data Access")
+        } else {
+            Button {
+                s.save(apply: true)
+            } label: {
+                Text("Apply").frame(minWidth: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!ready)
+            .help(applyHelp)
+            .animation(motion.fade, value: ready)
+        }
     }
     private var footer: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 2) {
             Button {
                 inspector.toggle()
             } label: {
-                ToolIcon(symbol: "slider.horizontal.3", caption: "Tile " + String(s.selected + 1))
+                HStack(spacing: 5) {
+                    Image(systemName: "slider.horizontal.3")
+                    Text("Tile " + String(s.selected + 1))
+                        .contentTransition(motion.reduce ? .opacity : .numericText())
+                }
             }
-            .buttonStyle(.plain).popover(isPresented: $inspector, arrowEdge: .top) { inspectorBody }
+            .buttonStyle(QuietStyle())
+            .popover(isPresented: $inspector, arrowEdge: .top) { inspectorBody }
             .help("Resize, split or remove the selected tile")
-            shortcuts
-            if s.draft.pages.count > 1 && s.current.configured {
-                Menu {
-                    Button("Remove " + s.display.name + " from Layout") { s.removeDisplay() }
-                } label: {
-                    ToolIcon(symbol: "ellipsis")
-                }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
-                    .accessibilityLabel("Display options")
-            }
-            Spacer(minLength: 4)
-            if !warning.isEmpty {
-                Text(warning).foregroundStyle(s.error.isEmpty ? muted : Color.orange).font(.callout)
-                    .lineLimit(2).help(warning)
-            } else if s.multi && s.trusted {
-                Toggle("All displays", isOn: $s.allDisplays).toggleStyle(.checkbox).font(.callout).help(
-                    "Off applies only to " + s.display.name)
-            }
-            if !s.trusted {
-                Button("Allow window access…") { access() }.controlSize(.large).help(
-                    "Open Device Control and Data Access")
-            } else {
-                Button {
-                    s.save(apply: true)
-                } label: {
-                    Text("Apply").font(.system(size: 13, weight: .semibold)).frame(width: 86, height: 33)
-                        .foregroundStyle(ready ? ink : Color.white.opacity(0.43))
-                        .background(
-                            ready ? accent : Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 9)
-                        )
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain).keyboardShortcut(.defaultAction).disabled(!ready)
-                    .help(
-                        s.draft.count == 0
-                            ? "Choose a window to enable Apply"
-                            : (s.applyAll
-                                ? "Save and apply all displays"
-                                : "Save and apply to " + s.display.name + " only"))
-            }
-        }.frame(height: 35)
+            shortcutMenu
+            Spacer(minLength: 8)
+            status
+            primary.padding(.leading, 6)
+        }
+        .frame(height: 28)
+        .animation(motion.fade, value: s.selected)
     }
+
     var body: some View {
-        VStack(spacing: 14) {
-            title
-            Divider()
-            toolbar
-            board
-            footer
-        }.padding(.horizontal, 20).padding(.vertical, 16)
-            .frame(minWidth: 626, minHeight: 402)
-            .background(ink).preferredColorScheme(.dark).tint(accent)
-            .sheet(isPresented: $s.capture) { CaptureView(s: s) }
-            .alert("Delete “\(s.draft.name)”?", isPresented: $s.deleting) {
-                Button("Cancel", role: .cancel) {}
-                Button("Delete", role: .destructive) { s.remove() }
-            } message: {
-                Text("Your windows will stay open.")
+        GeometryReader { g in
+            VStack(spacing: 0) {
+                titleBar
+                    .frame(height: g.safeAreaInsets.top > 1 ? g.safeAreaInsets.top : 38)
+                VStack(spacing: 12) {
+                    board(g.size.width)
+                    footer
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 12)
             }
+        }
+        .frame(minWidth: 540)
+        .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: $s.capture) { CaptureView(s: s) }
+        .alert("Delete “\(s.draft.name)”?", isPresented: $s.deleting) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { withAnimation(motion.morph) { s.remove() } }
+        } message: {
+            Text("Your windows will stay open.")
+        }
     }
 }
 
