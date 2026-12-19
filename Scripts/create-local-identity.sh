@@ -7,7 +7,11 @@ dest="$HOME/Library/Application Support/Study Tiles Community/Signing"
 service=io.github.anahadd.StudyTiles.signing
 if [[ -e "$dest" ]] || security find-generic-password -s "$service" -a "$USER" >/dev/null 2>&1; then
   echo 'Signing setup already exists. Use make build.' >&2
-  echo "If its keychain or password is lost, start over: delete \"$dest\", run security delete-generic-password -s $service and make identity, then remove ~/Applications/Study Tiles.app before make install." >&2
+  echo "If its keychain or password is lost, start over with these steps:" >&2
+  echo "  1. Delete \"$dest\"" >&2
+  echo "  2. Run: security delete-generic-password -s $service -a \"$USER\"" >&2
+  echo "  3. Run: make identity" >&2
+  echo "  4. Remove ~/Applications/Study Tiles.app, then run: make install" >&2
   exit 1
 fi
 base=$(mktemp -d)
