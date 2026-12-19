@@ -232,6 +232,7 @@ final class Studio: ObservableObject {
 }
 private typealias LocalState = SwiftUI.State<Bool>
 private typealias LocalCount = SwiftUI.State<Int>
+private typealias LocalChrome = SwiftUI.State<TitleChrome>
 
 private struct Motion {
     var reduce = false
@@ -271,32 +272,33 @@ private struct Face {
     }
 }
 
-private struct QuietStyle: ButtonStyle {
+// Borderless control look: secondary text, a fill on hover and a stronger fill while pressed.
+private struct Quiet: ViewModifier {
     var padding: CGFloat = 7
-    func makeBody(configuration: Configuration) -> some View {
-        QuietLabel(configuration: configuration, padding: padding)
-    }
-}
-
-private struct QuietLabel: View {
-    let configuration: ButtonStyleConfiguration
-    let padding: CGFloat
+    var pressed = false
     @LocalState private var hover = false
     @Environment(\.isEnabled) private var enabled
-    var body: some View {
-        configuration.label.font(.system(size: 12)).foregroundStyle(tone).padding(.horizontal, padding)
+    func body(content: Content) -> some View {
+        content.font(.system(size: 12)).foregroundStyle(tone).padding(.horizontal, padding)
             .frame(minWidth: 24, minHeight: 24)
             .background(wash(level), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle()).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
     }
     private var tone: HierarchicalShapeStyle {
         if !enabled { return .tertiary }
-        return hover || configuration.isPressed ? .primary : .secondary
+        return hover || pressed ? .primary : .secondary
     }
     private var level: Double {
         if !enabled { return 0 }
-        if configuration.isPressed { return 1 }
+        if pressed { return 1 }
         return hover ? 0.6 : 0
+    }
+}
+
+private struct QuietStyle: ButtonStyle {
+    var padding: CGFloat = 7
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(Quiet(padding: padding, pressed: configuration.isPressed))
     }
 }
 
@@ -574,10 +576,12 @@ struct CaptureView: View {
 struct StudioView: View {
     @ObservedObject var s: Studio
     @FocusState private var renaming: Bool
+    @LocalState private var editing = false
     @LocalState private var inspector = false
     @LocalState private var nameHover = false
     @LocalCount private var captureTick = 0
     @LocalCount private var refreshTick = 0
+    @LocalChrome private var chrome = TitleChrome()
     @Namespace private var space
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var motion: Motion { Motion(reduce: reduceMotion) }
@@ -599,6 +603,8 @@ struct StudioView: View {
         if s.draft.count == 0 { return "Choose a window to enable Apply" }
         return s.applyAll ? "Save and apply all displays" : "Save and apply to " + s.display.name + " only"
     }
+    // Return applies the layout, except while the name is being edited: there it only ends editing.
+    private var returnKey: KeyboardShortcut? { editing ? nil : .defaultAction }
     private func newLayout() {
         withAnimation(motion.morph) { s.load(Studio.blank(s.display.online ? s.display : s.displays[0])) }
     }
@@ -630,6 +636,11 @@ struct StudioView: View {
         s.refresh()
     }
 
+    // The name shows as text, which truncates, and turns into a field while renaming.
+    private func rename() {
+        nameHover = false
+        editing = true
+    }
     private var nameBinding: Binding<String> {
         Binding(
             get: { s.draft.name },
@@ -639,17 +650,28 @@ struct StudioView: View {
                 s.changed = true
             })
     }
-    private var nameFill: Double { renaming ? 1 : nameHover ? 0.55 : 0 }
-    private var nameField: some View {
+    private var nameText: some View {
         Text(s.draft.name.isEmpty ? "Layout name" : s.draft.name).font(.system(size: 13, weight: .semibold))
-            .lineLimit(1).padding(.leading, 6).padding(.trailing, 8).hidden().overlay(alignment: .leading) {
+            .lineLimit(1).truncationMode(.tail).padding(.leading, 6).padding(.trailing, 8).frame(height: 24)
+    }
+    @ViewBuilder private var nameControl: some View {
+        if editing {
+            nameText.hidden().overlay(alignment: .leading) {
                 TextField("Layout name", text: nameBinding).textFieldStyle(.plain)
                     .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 6).focused($renaming)
-                    .onSubmit { renaming = false }.accessibilityLabel("Layout name").help("Click to rename")
-            }.frame(height: 24)
-            .background(wash(nameFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .onHover { nameHover = $0 }.animation(.easeOut(duration: 0.12), value: nameHover)
-            .animation(.easeOut(duration: 0.12), value: renaming)
+                    .onSubmit { renaming = false }.onAppear { DispatchQueue.main.async { renaming = true } }
+                    .accessibilityLabel("Layout name")
+            }.background(wash(1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else {
+            let tone: HierarchicalShapeStyle = s.draft.name.isEmpty ? .tertiary : .primary
+            let fill: Double = nameHover ? 0.55 : 0
+            Button(action: rename) {
+                nameText.foregroundStyle(tone)
+                    .background(wash(fill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).onHover { nameHover = $0 }.animation(.easeOut(duration: 0.12), value: nameHover)
+            .help("Click to rename").accessibilityLabel("Layout name").accessibilityValue(s.draft.name)
+        }
     }
     @ViewBuilder private var layoutItems: some View {
         Button("New Layout", action: newLayout).keyboardShortcut("n")
@@ -669,7 +691,7 @@ struct StudioView: View {
             }
         }
         Divider()
-        Button("Rename") { renaming = true }
+        Button("Rename", action: rename)
         Button("Duplicate") { withAnimation(motion.morph) { s.load(s.draft, copy: true) } }
             .disabled(!s.existing)
         Button("Save Without Applying") { s.save(apply: false) }.keyboardShortcut("s").disabled(
@@ -689,7 +711,8 @@ struct StudioView: View {
             layoutItems
         } label: {
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).frame(width: 24, height: 24)
-        }.menuStyle(.button).buttonStyle(QuietStyle(padding: 0)).menuIndicator(.hidden).fixedSize()
+                .modifier(Quiet(padding: 0))
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel("Layouts").help("Switch, duplicate or delete layouts")
     }
     @ViewBuilder private var displayPicker: some View {
@@ -716,15 +739,25 @@ struct StudioView: View {
             .animation(motion.glide, value: s.current.id)
         }
     }
-    private var titleBar: some View {
+    // The header shares the title bar with the window buttons: it starts after them and is centred on them.
+    // Its empty space drags the window, and a double-click there zooms it.
+    private func titleBar(_ height: CGFloat) -> some View {
         HStack(spacing: 2) {
             HStack(spacing: 0) {
-                nameField
+                nameControl
                 layoutsMenu
+            }.onChange(of: renaming) { _, focused in
+                if !focused { editing = false }
             }
             Spacer(minLength: 12)
             displayPicker.layoutPriority(1)
-        }.padding(.leading, 78).padding(.trailing, 16)
+        }.padding(.leading, chrome.leading).padding(.trailing, 16).offset(y: lift(height))
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+        .background { TitleBarArea(report: { chrome = $0 }) }
+    }
+    private func lift(_ height: CGFloat) -> CGFloat {
+        guard chrome.centre > 4 && chrome.centre < height else { return 0 }
+        return min(max(chrome.centre - height / 2, -6), 6)
     }
 
     private var patterns: some View {
@@ -915,8 +948,8 @@ struct StudioView: View {
                 Image(systemName: "keyboard")
                 Text(s.draft.shortcut.isEmpty ? "Shortcut" : "⌃⌥⌘" + s.draft.shortcut)
                     .contentTransition(.opacity)
-            }
-        }.menuStyle(.button).buttonStyle(QuietStyle()).menuIndicator(.hidden).fixedSize()
+            }.modifier(Quiet())
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help("Set layout shortcut").animation(motion.fade, value: s.draft.shortcut)
     }
     private var status: some View {
@@ -942,7 +975,7 @@ struct StudioView: View {
                 s.save(apply: true)
             } label: {
                 Text("Apply").frame(minWidth: 44)
-            }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!ready).help(applyHelp)
+            }.buttonStyle(.borderedProminent).keyboardShortcut(returnKey).disabled(!ready).help(applyHelp)
             .animation(motion.fade, value: ready)
         }
     }
@@ -967,8 +1000,9 @@ struct StudioView: View {
 
     var body: some View {
         GeometryReader { g in
+            let bar: CGFloat = g.safeAreaInsets.top > 1 ? g.safeAreaInsets.top : 38
             VStack(spacing: 0) {
-                titleBar.frame(height: g.safeAreaInsets.top > 1 ? g.safeAreaInsets.top : 38)
+                titleBar(bar)
                 VStack(spacing: 12) {
                     board(g.size.width)
                     footer
@@ -982,6 +1016,71 @@ struct StudioView: View {
         } message: {
             Text("Your windows will stay open.")
         }
+    }
+}
+
+// Where the window buttons are, measured from the title bar's top-left corner.
+private struct TitleChrome: Equatable {
+    var leading: CGFloat = 78
+    var centre: CGFloat = 0
+}
+
+// Sits behind the header. Its empty space moves the window and zooms it on a double-click, however the
+// title bar hit-tests, and it reports where the window buttons are so the header can line up with them.
+private struct TitleBarArea: NSViewRepresentable {
+    let report: (TitleChrome) -> Void
+    func makeNSView(context: Context) -> TitleBarView {
+        let view = TitleBarView()
+        view.report = report
+        return view
+    }
+    func updateNSView(_ view: TitleBarView, context: Context) {
+        view.report = report
+    }
+}
+
+private final class TitleBarView: NSView {
+    var report: (TitleChrome) -> Void = { _ in }
+    private var reported = TitleChrome()
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        guard let window = window else { return }
+        if event.clickCount == 2 {
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "" {
+            case "Minimize": window.performMiniaturize(nil)
+            case "None": break
+            default: window.performZoom(nil)
+            }
+        } else {
+            window.performDrag(with: event)
+        }
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        measure()
+        perform(#selector(remeasure), with: nil, afterDelay: 0)
+    }
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        measure()
+    }
+    override func layout() {
+        super.layout()
+        measure()
+    }
+    @objc private func remeasure() { measure() }
+    private func measure() {
+        guard let window = window, let zoom = window.standardWindowButton(.zoomButton), zoom.window === window,
+            !zoom.isHidden, bounds.height > 0
+        else { return }
+        let r = convert(zoom.bounds, from: zoom)
+        let centre = isFlipped ? r.midY : bounds.height - r.midY
+        let next = TitleChrome(leading: min(max((r.maxX + 12).rounded(), 64), 120), centre: centre.rounded())
+        guard next != reported else { return }
+        reported = next
+        let report = self.report
+        DispatchQueue.main.async { report(next) }
     }
 }
 
