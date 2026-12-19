@@ -10,17 +10,18 @@ import SwiftUI
     for i in 0..<3 { model.assign(model.choices[i].ref, i) }
     model.selected = 1
     let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 684, height: 417),
+        contentRect: NSRect(x: 0, y: 0, width: 600, height: 380),
         styleMask: [.titled, .closable, .resizable, .miniaturizable],
         backing: .buffered, defer: false)
     window.title = "Study Tiles"
+    window.titleVisibility = .hidden
     window.appearance = NSAppearance(named: .darkAqua)
     window.titlebarAppearsTransparent = true
-    window.backgroundColor = NSColor(red: 0.094, green: 0.098, blue: 0.113, alpha: 1)
+    window.backgroundColor = editorBackground
     window.toolbarStyle = .unifiedCompact
     let editor = NSHostingView(rootView: StudioView(s: model))
     window.contentView = editor
-    window.setContentSize(NSSize(width: 684, height: 417))
+    window.setContentSize(NSSize(width: 600, height: 380))
     window.setFrameOrigin(NSPoint(x: -30000, y: -30000))
     window.orderBack(nil)
     func save(_ name: String) {
