@@ -88,8 +88,8 @@ codesign --verify --strict "$HOME/Applications/Study Tiles.app" && echo "signatu
    ```zsh
    codesign -dvv "$HOME/Applications/Study Tiles.app" 2>&1 | grep '^Authority='
    git pull --ff-only
-   make install   # Authority=Study Tiles Community Local Signing (the make identity setup)
-   # any other Authority: make install SIGNING_IDENTITY="<that authority name>"
+   make install   # first Authority line is "Study Tiles Community Local Signing" (the make identity setup)
+   # any other first Authority line: make install SIGNING_IDENTITY="<that name>"
    ```
 
    No `Authority=` line means the installed copy is ad-hoc signed or damaged: stop and tell the human instead of running `make identity`.
