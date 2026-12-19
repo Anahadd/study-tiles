@@ -36,25 +36,27 @@ struct Display: Identifiable {
         }
         let screens = NSScreen.screens
         let top = screens.first?.frame.maxY ?? 0
-        var result = [Display]()
-        for screen in screens {
+        var result = [(Int, Display)]()
+        for (i, screen) in screens.enumerated().sorted(by: { a, b in
+            (a.element.frame.minX, -a.element.frame.maxY) < (b.element.frame.minX, -b.element.frame.maxY)
+        }) {
             let r = screen.visibleFrame
             let name =
                 screen.localizedName.isEmpty
                 ? (r.height > r.width ? vertical : "Display") : screen.localizedName
             var id = name
             var n = 1
-            while result.contains(where: { $0.id == id }) {
+            while result.contains(where: { $0.1.id == id }) {
                 n += 1
                 id = name + " (\(n))"
             }
-            result.append(
-                Display(id: id, frame: CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)))
+            let frame = CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height)
+            result.append((i, Display(id: id, frame: frame)))
         }
         if result.isEmpty {
             return [Display(id: "Display", frame: CGRect(x: 0, y: 0, width: 16, height: 9), online: false)]
         }
-        return result
+        return result.sorted { $0.0 < $1.0 }.map { $0.1 }
     }
 }
 struct WindowRef: Codable, Equatable {
