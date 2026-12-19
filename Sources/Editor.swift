@@ -737,3 +737,21 @@ struct StudioView: View {
             }
     }
 }
+
+// The empty toolbar gives the transparent title bar a compact height for the header beside the window buttons.
+func makeEditorWindow(_ model: Studio) -> NSWindow {
+    let win = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 580, height: 360),
+        styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+        backing: .buffered, defer: false)
+    win.title = "Study Tiles"
+    win.titleVisibility = .hidden
+    win.titlebarAppearsTransparent = true
+    win.titlebarSeparatorStyle = .none
+    win.toolbar = NSToolbar(identifier: "StudyTilesEditor")
+    win.toolbarStyle = .unifiedCompact
+    win.minSize = NSSize(width: 540, height: 330)
+    win.contentView = NSHostingView(rootView: StudioView(s: model))
+    win.setContentSize(NSSize(width: 580, height: 360))
+    return win
+}
