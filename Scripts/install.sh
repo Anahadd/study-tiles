@@ -3,7 +3,7 @@ set -euo pipefail
 sourceApp="$1"
 target="$HOME/Applications/Study Tiles.app"
 codesign --verify --strict "$sourceApp"
-if codesign -dv "$sourceApp" 2>&1 | grep -q 'Signature=adhoc'; then
+if [[ "$(codesign -dv "$sourceApp" 2>&1)" == *"Signature=adhoc"* ]]; then
     echo "Run make identity once or specify SIGNING_IDENTITY before installing." >&2
     exit 1
 fi
