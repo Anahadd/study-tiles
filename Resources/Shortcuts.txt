@@ -1,0 +1,28 @@
+STUDY TILES
+
+In the editor, choose a display and a pattern. Assign a window to each numbered tile.
+Apply saves your layout and moves windows on the selected display. To arrange both
+screens, configure both and check All displays. The menu and saved shortcuts use
+every configured display.
+
+⌘N    New layout
+⌘R    Refresh windows
+⌘S    Save without applying
+
+Hold Control + Option + Command and press one key below.
+
+J / K / L    Assign the active window to the left, centre or right column
+1            Study • 25 / 50 / 25
+2            Equal thirds
+3            Wide left • 50 / 25 / 25
+4            Wide right • 25 / 25 / 50
+5            Left and centre • ⅓ / ⅔
+6            Centre and right • ⅔ / ⅓
+7            Left and right • halves
+8            Fill the widest display with the active window
+9            Left and centre • halves
+0            Undo the last arrangement
+
+Numbered layouts use the widest display. For a specific display, create a saved
+layout and assign a letter with Shortcut. If a window is missing, open it outside
+full screen, unminimize it and refresh. Each browser window can occupy one tile.

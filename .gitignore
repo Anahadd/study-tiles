@@ -1,0 +1,14 @@
+.build/
+.DS_Store
+*.app/
+*.dSYM/
+*.log
+*.keychain*
+*.pem
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+Signing/
+Layouts.json
+.env*
