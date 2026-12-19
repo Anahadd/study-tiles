@@ -147,7 +147,7 @@ final class Studio: ObservableObject {
                 for ti in pages[pi].tiles.indices {
                     guard let other = pages[pi].tiles[ti].window else { continue }
                     if same(other, w) || (resolve(other, in: choices).map { same($0.ref, w) } ?? false) {
-                        pages[pi].tiles[ti].window = old
+                        pages[pi].tiles[ti].window = pi == pageIndex ? old : nil
                     }
                 }
             }
