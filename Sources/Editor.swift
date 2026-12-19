@@ -500,27 +500,27 @@ private struct TileFace: View {
 
 // MARK: - Tiles on the canvas
 
-private struct ToolButton: View {
+private struct IconButton: View {
     let symbol: String
     let tip: String
+    var name: String? = nil
+    var width: CGFloat = 24
+    var key: KeyEquivalent? = nil
     let action: () -> Void
     @LocalState private var hover = false
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
+            Image(systemName: symbol).font(.system(size: width > 24 ? 12 : 11, weight: .medium))
                 .foregroundStyle(hover && enabled ? Look.primary : Look.secondary)
-                .frame(width: 24, height: 24)
-                .background(hover && enabled ? Color.white.opacity(0.1) : Color.clear, in: Circle())
+                .frame(width: width, height: 24)
+                .background(hover && enabled ? Color.white.opacity(0.09) : Color.clear, in: Capsule(style: .continuous))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.4)
-        .onHover { hover = $0 }
-        .help(tip)
-        .accessibilityLabel(tip)
+        .buttonStyle(.plain).keyboardShortcut(key.map { KeyboardShortcut($0) })
+        .opacity(enabled ? 1 : 0.4).onHover { hover = $0 }
+        .help(tip).accessibilityLabel(name ?? tip)
     }
 }
 
@@ -533,7 +533,7 @@ private struct TileTools: View {
         ViewThatFits {
             HStack(spacing: 0) { buttons }
             VStack(spacing: 0) { buttons }
-            ToolButton(symbol: "slider.horizontal.3", tip: "Adjust size and position", action: adjust)
+            IconButton(symbol: "slider.horizontal.3", tip: "Adjust size and position", action: adjust)
         }
         .padding(1)
         .background(Look.raised, in: Capsule(style: .continuous))
@@ -542,11 +542,11 @@ private struct TileTools: View {
     }
 
     @ViewBuilder private var buttons: some View {
-        ToolButton(symbol: "rectangle.split.2x1", tip: "Split side by side") { split(false) }
+        IconButton(symbol: "rectangle.split.2x1", tip: "Split side by side") { split(false) }
             .disabled(box.width < 0.15)
-        ToolButton(symbol: "rectangle.split.1x2", tip: "Split top and bottom") { split(true) }
+        IconButton(symbol: "rectangle.split.1x2", tip: "Split top and bottom") { split(true) }
             .disabled(box.height < 0.15)
-        ToolButton(symbol: "slider.horizontal.3", tip: "Adjust size and position", action: adjust)
+        IconButton(symbol: "slider.horizontal.3", tip: "Adjust size and position", action: adjust)
     }
 }
 
@@ -902,35 +902,6 @@ private struct DockGlyph: View {
     }
 }
 
-private struct DockTool: View {
-    let symbol: String
-    let name: String
-    let tip: String
-    var key: KeyEquivalent? = nil
-    let action: () -> Void
-    @LocalState private var hover = false
-    @Environment(\.isEnabled) private var enabled
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(hover && enabled ? Look.primary : Look.secondary)
-                .frame(width: 28, height: 24)
-                .background(
-                    hover && enabled ? Color.white.opacity(0.08) : Color.clear, in: Capsule(style: .continuous)
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut(key.map { KeyboardShortcut($0) })
-        .opacity(enabled ? 1 : 0.4)
-        .onHover { hover = $0 }
-        .help(tip)
-        .accessibilityLabel(name)
-    }
-}
-
 private struct PatternDock: View {
     @ObservedObject var s: Studio
     let ns: Namespace.ID
@@ -945,11 +916,12 @@ private struct PatternDock: View {
                 }
             }
             Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 16).padding(.horizontal, 5)
-            DockTool(
-                symbol: "viewfinder", name: "Capture", tip: "Capture windows on " + s.display.name, action: capture
+            IconButton(
+                symbol: "viewfinder", tip: "Capture windows on " + s.display.name, name: "Capture", width: 28,
+                action: capture
             )
             .disabled(!s.trusted || !s.display.online)
-            DockTool(symbol: "arrow.clockwise", name: "Refresh windows", tip: "Refresh windows  ⌘R", key: "r") {
+            IconButton(symbol: "arrow.clockwise", tip: "Refresh windows  ⌘R", name: "Refresh windows", width: 28, key: "r") {
                 s.refresh()
             }
         }
