@@ -11,7 +11,7 @@ if [[ -e "$dest" ]] || security find-generic-password -s "$service" -a "$USER" >
   echo "  1. Delete \"$dest\"" >&2
   echo "  2. Run: security delete-generic-password -s $service -a \"$USER\"" >&2
   echo "  3. Run: make identity" >&2
-  echo "  4. Remove ~/Applications/Study Tiles.app, then run: make install" >&2
+  echo "  4. Quit Study Tiles, move \"$HOME/Applications/Study Tiles.app\" to the Trash, then run: make install" >&2
   exit 1
 fi
 base=$(mktemp -d)
