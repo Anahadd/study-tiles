@@ -244,6 +244,13 @@ private struct Motion {
     }
     var swap: AnyTransition { reduce ? .opacity : .opacity.combined(with: .scale(scale: 0.6)) }
     var status: AnyTransition { reduce ? .opacity : .opacity.combined(with: .offset(y: 4)) }
+    // A display switch swaps the preview and the rows as one change: the old page leaves fast, the new one fades in.
+    var page: AnyTransition {
+        if reduce { return .opacity }
+        return .asymmetric(
+            insertion: AnyTransition.opacity.animation(.easeOut(duration: 0.2).delay(0.06)),
+            removal: AnyTransition.opacity.animation(.easeOut(duration: 0.08)))
+    }
 }
 
 private func wash(_ amount: Double) -> some ShapeStyle { HierarchicalShapeStyle.quaternary.opacity(amount) }
@@ -786,17 +793,17 @@ struct StudioView: View {
             .accessibilityLabel("Refresh")
         }.frame(height: 24)
     }
+    // The display floats on the window background, top-aligned with the rows; a display switch replaces it.
     private var preview: some View {
         let f = s.display.frame
-        let ratio = f.width / max(1, f.height)
+        let ratio: CGFloat = f.width / max(1, f.height)
         let tiles = s.current.tiles
         return TileMap(
             boxes: tiles.map(\.box), faces: tiles.map(face), selected: s.selected, motion: motion,
             choose: { i in select(i) }
-        ).aspectRatio(ratio, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: .infinity).padding(8)
-        .background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .animation(motion.morph, value: ratio).accessibilityElement(children: .contain)
-        .accessibilityLabel("Layout preview")
+        ).aspectRatio(ratio, contentMode: .fit).id(s.current.id).transition(motion.page)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain).accessibilityLabel("Layout preview")
     }
     @ViewBuilder private func windowMenu(_ i: Int) -> some View {
         let t = s.current.tiles[i]
@@ -849,20 +856,23 @@ struct StudioView: View {
         }.padding(.leading, 2).padding(.trailing, 8).frame(height: 28).background {
             if selected {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary)
-                    .matchedGeometryEffect(id: "row", in: space)
+                    .matchedGeometryEffect(id: "row " + s.current.id, in: space)
             }
         }.modifier(Hover())
     }
+    // The panel hugs its rows and scrolls only when they no longer fit.
     private var rows: some View {
-        ScrollViewReader { proxy in
+        let height: CGFloat = CGFloat(s.current.tiles.count * 30 + 6)
+        return ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(s.current.tiles.indices, id: \.self) { i in
                         row(i).id(i).transition(motion.row)
                     }
-                }.padding(4)
+                }.padding(4).id(s.current.id).transition(motion.page)
             }.scrollBounceBehavior(.basedOnSize).onChange(of: s.selected) { _, i in proxy.scrollTo(i) }
-        }.background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }.frame(maxHeight: height)
+        .background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .animation(motion.glide, value: s.selected)
     }
     private func board(_ width: CGFloat) -> some View {
