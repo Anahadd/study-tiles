@@ -7,14 +7,16 @@ Study Tiles is a macOS 14+ menu bar app (no Dock icon) that saves window layouts
 ## Preflight checks
 
 ```zsh
-sw_vers -productVersion     # pass: major version 14 or higher (14.x, 15.x, 26.x)
-xcode-select -p             # pass: prints a developer folder, e.g. /Library/Developer/CommandLineTools
-xcrun swiftc --version      # pass: prints "Apple Swift version …"
-xcrun --show-sdk-version    # pass: 14.0 or higher
-/bin/zsh --version          # pass: prints "zsh 5.…"; the Makefile and Scripts/*.sh use /bin/zsh
+sw_vers -productVersion
+xcode-select -p
+xcrun swiftc --version
+xcrun --show-sdk-version
+/bin/zsh --version
 [[ -d "$HOME/Applications/Study Tiles.app" ]] && echo installed || echo "not installed"
 pgrep -lf "Study Tiles.app/Contents/MacOS/StudyTiles" || echo "not running"
 ```
+
+They pass when macOS is 14 or later (14.x, 15.x, 26.x), `xcode-select -p` prints a developer folder such as `/Library/Developer/CommandLineTools`, `xcrun swiftc --version` prints "Apple Swift version …", the SDK is 14.0 or later, and `/bin/zsh` prints a version (the Makefile and `Scripts/*.sh` use it). The last two lines say whether the app is installed and running. The blocks in this guide have no `#` comments, so they paste cleanly into an interactive zsh.
 
 - If `xcode-select -p` or `xcrun` fails, run `xcode-select --install`. It opens a system dialog: ask the human to click Install, wait until it finishes, then rerun the checks. If `xcrun` asks to accept a license or to use `sudo`, hand that to the human.
 - A running path under `~/Applications` is the installed app; one under `.build/` with `--demo` is a demo. Ask the human to quit running copies from the menu bar icon before you install or update. If the app is already installed, follow Update, not Install.
@@ -46,7 +48,7 @@ Messages that stop a build or install (never work around them):
 
 | Message | What to do |
 | --- | --- |
-| `Run make identity once or specify SIGNING_IDENTITY before installing.` | The build is ad-hoc signed. Do steps 1–2, or pass `SIGNING_IDENTITY`. |
+| `Run make identity once or specify SIGNING_IDENTITY before installing.` | The build is ad-hoc signed. On a first install, do steps 1–2 or pass `SIGNING_IDENTITY`. During an update, stop and tell the human: never run `make identity` then. |
 | `The installed copy has a different identity. Leaving it in place.` | See Update, step 3. |
 | `Quit Study Tiles from its menu bar icon, then run make install again.` | Ask the human to quit it, then rerun. |
 | `Restore your local signing keychain before rebuilding.` | The keychain item exists but the `Signing` folder is gone. Stop; ask the human (see the five steps below). |
@@ -83,16 +85,15 @@ codesign --verify --strict "$HOME/Applications/Study Tiles.app" && echo "signatu
 ## Update
 
 1. Ask the human to quit Study Tiles from its menu bar icon (**Quit Study Tiles**). Don't `kill` it: quitting from the menu asks about unsaved editor changes.
-2. Find the identity that signed the installed copy, then pull and reinstall with it:
+2. Find the identity that signed the installed copy:
 
    ```zsh
    codesign -dvv "$HOME/Applications/Study Tiles.app" 2>&1 | grep '^Authority='
-   git pull --ff-only
-   make install   # first Authority line is "Study Tiles Community Local Signing" (the make identity setup)
-   # any other first Authority line: make install SIGNING_IDENTITY="<that name>"
    ```
 
-   No `Authority=` line means the installed copy is ad-hoc signed or damaged: stop and tell the human instead of running `make identity`.
+   - First line `Authority=Study Tiles Community Local Signing`: the `make identity` setup. Run `git pull --ff-only`, then `make install`.
+   - Any other first `Authority=` line: run `git pull --ff-only`, then `make install SIGNING_IDENTITY="<that name>"`.
+   - No `Authority=` line: the installed copy is ad-hoc signed or damaged. Stop and tell the human; don't run `make identity`.
 
 3. On `The installed copy has a different identity. Leaving it in place.`, stop. Don't move or delete the installed app, rerun `make identity` or edit the scripts. The signing identity must stay stable so macOS keeps the window-access permission: a build signed by another identity counts as a new app. Tell the human and offer two options:
    - Reinstall with the identity that signed the installed copy: pass the original `SIGNING_IDENTITY`, or restore the original signing setup (for example from a backup).
