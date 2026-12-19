@@ -420,24 +420,24 @@ private struct TileFace: View {
                 glyph(32)
                 labels(.center)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
         case .medium:
             HStack(spacing: 8) {
-                glyph(22)
+                glyph(20)
                 labels(.leading)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
         case .narrow:
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 glyph(24)
                 if info.kind != .empty {
                     Text(info.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(Look.primary)
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
         case .small:
-            glyph(18)
+            glyph(16)
         case .tiny:
             EmptyView()
         }
@@ -491,8 +491,8 @@ private struct TileFace: View {
             Text(String(index + 1))
                 .font(.system(size: 10, weight: .semibold).monospacedDigit())
                 .foregroundStyle(selected ? Look.accent : Look.tertiary)
-                .padding(.leading, 7)
-                .padding(.top, 5)
+                .padding(.leading, 8)
+                .padding(.top, 4)
                 .accessibilityHidden(true)
         }
     }
@@ -535,7 +535,7 @@ private struct TileTools: View {
             VStack(spacing: 0) { buttons }
             IconButton(symbol: "slider.horizontal.3", tip: "Adjust size and position", action: adjust)
         }
-        .padding(1)
+        .padding(2)
         .background(Look.raised, in: Capsule(style: .continuous))
         .overlay { Capsule(style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 1) }
         .shadow(color: Color.black.opacity(0.4), radius: 8, y: 2)
@@ -596,7 +596,7 @@ private struct TileCard: View {
         }
         .overlay(alignment: .topTrailing) {
             if showTools {
-                TileTools(box: box, split: split, adjust: adjust).padding(5).transition(motion.tools)
+                TileTools(box: box, split: split, adjust: adjust).padding(4).transition(motion.tools)
             }
         }
         .onHover { hover = $0 }
@@ -734,10 +734,10 @@ private struct PickerRow: View {
                     .foregroundStyle(Look.accent).opacity(checked ? 1 : 0)
             }
             .padding(.horizontal, 8)
-            .frame(height: 26)
+            .frame(height: 24)
             .background(
                 hover ? Color.white.opacity(0.08) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
             )
             .contentShape(Rectangle())
         }
@@ -769,7 +769,7 @@ private struct WindowPicker: View {
             if s.localChoices.isEmpty {
                 Text(s.trusted ? "No windows on this display" : "Window access required")
                     .font(.system(size: 11)).foregroundStyle(Look.secondary)
-                    .padding(.horizontal, 8).frame(height: 26)
+                    .padding(.horizontal, 8).frame(height: 24)
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -781,7 +781,7 @@ private struct WindowPicker: View {
                         }
                     }
                 }
-                .frame(height: min(CGFloat(s.localChoices.count), 8) * 26)
+                .frame(height: min(CGFloat(s.localChoices.count), 8) * 24)
             }
             MenuRule()
             PickerRow(
@@ -796,7 +796,7 @@ private struct WindowPicker: View {
                 s.refresh()
             }
         }
-        .padding(5)
+        .padding(4)
         .frame(width: 264)
     }
 }
@@ -813,9 +813,9 @@ private struct TileInspector: View {
     }
 
     private func form(_ box: CGRect) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Tile " + String(s.selected + 1)).font(.system(size: 12, weight: .semibold))
-            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+            Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
                 ForEach(0..<4, id: \.self) { i in
                     let value = [box.minX, box.minY, box.width, box.height][i] * 100
                     GridRow {
@@ -916,7 +916,7 @@ private struct PatternDock: View {
                     choose(p)
                 }
             }
-            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 16).padding(.horizontal, 5)
+            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 16).padding(.horizontal, 4)
             IconButton(
                 symbol: "viewfinder", tip: "Capture windows on " + s.display.name, name: "Capture", width: 28,
                 action: capture
@@ -954,7 +954,7 @@ private struct TitleField: View {
         Text(s.draft.name.isEmpty ? "Layout name" : s.draft.name)
             .font(.system(size: 15, weight: .semibold))
             .lineLimit(1)
-            .padding(.trailing, editing ? 14 : 2)
+            .padding(.trailing, editing ? 16 : 4)
             .hidden()
             .overlay(alignment: .leading) {
                 TextField("Layout name", text: name)
@@ -979,7 +979,7 @@ private struct DisplaySegment: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: display.portrait ? "rectangle.portrait" : "display")
                     .font(.system(size: 11, weight: .medium))
                 Text(display.name).font(.system(size: 11, weight: .medium)).lineLimit(1)
@@ -988,7 +988,7 @@ private struct DisplaySegment: View {
                 }
             }
             .foregroundStyle(selected || hover ? Look.primary : Look.secondary)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
             .frame(height: 24)
             .background {
                 if selected {
@@ -1048,16 +1048,16 @@ private struct Keycap: View {
             .tracking(empty ? 0 : 1)
             .foregroundStyle(empty ? Look.secondary : Look.primary)
             .contentTransition(.opacity)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 8)
             .frame(height: 20)
             .background(
                 LinearGradient(
                     colors: [Color.white.opacity(0.11), Color.white.opacity(0.05)], startPoint: .top,
                     endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
             }
             .shadow(color: Color.black.opacity(0.5), radius: 0, y: 1)
@@ -1129,7 +1129,7 @@ private struct ApplyFace: View {
             }
         }
         .foregroundStyle(lit ? Look.onAccent : Color.white.opacity(0.32))
-        .frame(width: 68, height: 26)
+        .frame(width: 72, height: 28)
         .background(lit ? Look.accent : Color.white.opacity(0.07), in: Capsule(style: .continuous))
         .contentShape(Capsule(style: .continuous))
         .animation(motion.swap, value: pressed)
@@ -1147,7 +1147,7 @@ private struct CapsuleLabel: View {
             .font(.system(size: 12, weight: prominent ? .semibold : .medium))
             .foregroundStyle(lit ? Look.onAccent : (enabled ? Look.primary : Color.white.opacity(0.32)))
             .padding(.horizontal, 12)
-            .frame(height: 26)
+            .frame(height: 28)
             .background(lit ? Look.accent : Color.white.opacity(0.07), in: Capsule(style: .continuous))
             .contentShape(Capsule(style: .continuous))
     }
@@ -1234,7 +1234,7 @@ struct CaptureView: View {
         }
         .toggleStyle(.checkbox)
         .padding(.horizontal, 8)
-        .frame(height: 26)
+        .frame(height: 28)
         .help(c.label)
     }
 }
@@ -1342,12 +1342,12 @@ struct StudioView: View {
                 TitleField(s: s, renaming: $renaming)
                 layoutsMenu
             }
-            .padding(.leading, 6)
+            .padding(.leading, 8)
             .background(
                 Color.white.opacity(renaming ? 0.07 : (titleHover ? 0.05 : 0)),
                 in: RoundedRectangle(cornerRadius: 6, style: .continuous)
             )
-            .padding(.leading, -6)
+            .padding(.leading, -8)
             .onHover { titleHover = $0 }
             Spacer(minLength: 12)
             DisplaySwitch(s: s, ns: ns, pick: pick).fixedSize()
@@ -1468,8 +1468,8 @@ struct StudioView: View {
             footer
         }
         .padding(.horizontal, 16)
-        .padding(.top, 2)
-        .padding(.bottom, 14)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
         .frame(minWidth: 540, minHeight: 340)
         .background(Look.base)
         .preferredColorScheme(.dark)
