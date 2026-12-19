@@ -321,18 +321,19 @@ func openEditor(_ start: Start) {
     let model = Studio(start)
     studio = model
     let win = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 684, height: 417),
+        contentRect: NSRect(origin: .zero, size: editorSize),
         styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
     editorWindow = win
     win.title = "Study Tiles"
+    win.titleVisibility = .hidden
     win.appearance = NSAppearance(named: .darkAqua)
     win.titlebarAppearsTransparent = true
-    win.backgroundColor = NSColor(red: 0.094, green: 0.098, blue: 0.113, alpha: 1)
+    win.backgroundColor = editorBackground
     win.toolbarStyle = .unifiedCompact
     win.isReleasedWhenClosed = false
     win.delegate = handler
     win.contentView = NSHostingView(rootView: StudioView(s: model))
-    win.setContentSize(NSSize(width: 684, height: 417))
+    win.setContentSize(editorSize)
     win.center()
     win.makeKeyAndOrderFront(nil)
     app.activate(ignoringOtherApps: true)
