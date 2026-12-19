@@ -304,7 +304,8 @@ func updateLibrary(_ next: [Layout]) throws {
     }
 }
 func openEditor(_ start: Start) {
-    if let existing = editorWindow, existing.isVisible {
+    if let existing = editorWindow {
+        if existing.isMiniaturized { existing.deminiaturize(nil) }
         existing.makeKeyAndOrderFront(nil)
         app.activate(ignoringOtherApps: true)
         if let model = studio {
