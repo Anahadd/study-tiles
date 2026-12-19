@@ -364,6 +364,11 @@ class Handler: NSObject, NSWindowDelegate, NSApplicationDelegate, NSMenuDelegate
         editorWindow = nil
         studio = nil
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = studio, model.changed else { return .terminateNow }
+        openEditor(.manage)
+        return model.canLeave() ? .terminateNow : .terminateCancel
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openEditor(.manage)
         return true
