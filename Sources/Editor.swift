@@ -284,15 +284,10 @@ private struct QuietLabel: View {
     @LocalState private var hover = false
     @Environment(\.isEnabled) private var enabled
     var body: some View {
-        configuration.label
-            .font(.system(size: 12))
-            .foregroundStyle(tone)
-            .padding(.horizontal, padding)
+        configuration.label.font(.system(size: 12)).foregroundStyle(tone).padding(.horizontal, padding)
             .frame(minWidth: 24, minHeight: 24)
             .background(wash(level), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-            .onHover { hover = $0 }
-            .animation(.easeOut(duration: 0.12), value: hover)
+            .contentShape(Rectangle()).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
     }
     private var tone: HierarchicalShapeStyle {
         if !enabled { return .tertiary }
@@ -309,20 +304,16 @@ private struct Hover: ViewModifier {
     var radius: CGFloat = 6
     @LocalState private var on = false
     func body(content: Content) -> some View {
-        content
-            .background(wash(on ? 0.45 : 0), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .onHover { on = $0 }
-            .animation(.easeOut(duration: 0.12), value: on)
+        content.background(wash(on ? 0.45 : 0), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .onHover { on = $0 }.animation(.easeOut(duration: 0.12), value: on)
     }
 }
 
 private struct Thumb: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(Color(nsColor: .controlColor))
-            .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.14), radius: 1, y: 0.5)
-            .padding(2)
+        RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(nsColor: .controlColor))
+            .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.14), radius: 1, y: 0.5).padding(2)
     }
 }
 
@@ -336,9 +327,7 @@ private struct Glyph: View {
                     width: max(1, b.width * size.width - 1.5), height: max(1, b.height * size.height - 1.5))
                 context.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .foreground)
             }
-        }
-        .frame(width: 18, height: 12)
-        .accessibilityHidden(true)
+        }.frame(width: 18, height: 12).accessibilityHidden(true)
     }
 }
 
@@ -350,19 +339,12 @@ private struct PatternSegment: View {
     @LocalState private var hover = false
     var body: some View {
         Button(action: action) {
-            Glyph(boxes: pattern.boxes)
-                .foregroundStyle(tone)
-                .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24)
-                .background {
+            Glyph(boxes: pattern.boxes).foregroundStyle(tone)
+                .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24).background {
                     if selected { Thumb().matchedGeometryEffect(id: "pattern", in: space) }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
-        .help(pattern.rawValue)
-        .accessibilityLabel(pattern.rawValue)
+                }.contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
+        .help(pattern.rawValue).accessibilityLabel(pattern.rawValue)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private var tone: HierarchicalShapeStyle { selected || hover ? .primary : .secondary }
@@ -377,25 +359,16 @@ private struct DisplaySegment: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: display.portrait ? "rectangle.portrait" : "display")
-                    .font(.system(size: 11))
+                Image(systemName: display.portrait ? "rectangle.portrait" : "display").font(.system(size: 11))
                 Text(display.name).lineLimit(1)
                 if !display.online {
                     Image(systemName: "bolt.slash").font(.system(size: 10))
                 }
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(tone)
-            .padding(.horizontal, 10)
-            .frame(height: 24)
+            }.font(.system(size: 12)).foregroundStyle(tone).padding(.horizontal, 10).frame(height: 24)
             .background {
                 if selected { Thumb().matchedGeometryEffect(id: "display", in: space) }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { hover = $0 }.animation(.easeOut(duration: 0.12), value: hover)
         .help(display.online ? "Edit " + display.name : "Display disconnected")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -410,17 +383,13 @@ private struct FaceIcon: View {
     let size: CGFloat
     var body: some View {
         if face.missing {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: size * 0.72))
-                .foregroundStyle(.orange)
-                .frame(width: size, height: size)
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: size * 0.72))
+                .foregroundStyle(.orange).frame(width: size, height: size)
         } else if let image = appIcon(face.app) {
             Image(nsImage: image).resizable().interpolation(.high).frame(width: size, height: size)
         } else {
-            Image(systemName: face.blank ? "plus.rectangle" : "macwindow")
-                .font(.system(size: size * 0.72))
-                .foregroundStyle(.secondary)
-                .frame(width: size, height: size)
+            Image(systemName: face.blank ? "plus.rectangle" : "macwindow").font(.system(size: size * 0.72))
+                .foregroundStyle(.secondary).frame(width: size, height: size)
         }
     }
 }
@@ -436,8 +405,7 @@ private struct TileCell: View {
         ZStack {
             RoundedRectangle(cornerRadius: 4, style: .continuous).fill(fill)
             content.padding(3)
-        }
-        .geometryGroup()
+        }.geometryGroup()
     }
     private var fill: AnyShapeStyle {
         if selected { return AnyShapeStyle(Color.accentColor.opacity(0.2)) }
@@ -445,24 +413,17 @@ private struct TileCell: View {
     }
     @ViewBuilder private var content: some View {
         if face.name.isEmpty {
-            Text(String(number))
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
+            Text(String(number)).font(.system(size: 12, weight: .medium).monospacedDigit())
                 .foregroundStyle(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
                 .transition(motion.swap)
         } else {
             VStack(spacing: 3) {
-                FaceIcon(face: face, size: 18)
-                    .id(face.app + (face.missing ? "!" : ""))
-                    .transition(motion.swap)
+                FaceIcon(face: face, size: 18).id(face.app + (face.missing ? "!" : "")).transition(motion.swap)
                 if size.width >= 44 && size.height >= 40 {
-                    Text(face.short)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(face.short).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         .contentTransition(.opacity)
                 }
-            }
-            .transition(motion.swap)
+            }.transition(motion.swap)
         }
     }
 }
@@ -485,21 +446,15 @@ private struct TileMap: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .strokeBorder(Color.accentColor, lineWidth: 1.5)
                         .frame(width: frames[selected].width, height: frames[selected].height)
-                        .position(x: frames[selected].midX, y: frames[selected].midY)
-                        .allowsHitTesting(false)
+                        .position(x: frames[selected].midX, y: frames[selected].midY).allowsHitTesting(false)
                 }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .animation(motion.morph, value: boxes)
-        .animation(motion.glide, value: selected)
+            }.clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }.animation(motion.morph, value: boxes).animation(motion.glide, value: selected)
     }
     private func cell(_ i: Int, _ r: CGRect) -> some View {
         let face = i < faces.count ? faces[i] : Face()
         return TileCell(face: face, number: i + 1, selected: i == selected, size: r.size, motion: motion)
-            .frame(width: r.width, height: r.height)
-            .contentShape(Rectangle())
-            .onTapGesture { choose(i) }
+            .frame(width: r.width, height: r.height).contentShape(Rectangle()).onTapGesture { choose(i) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Tile " + String(i + 1) + ", " + face.label)
             .accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
@@ -522,22 +477,14 @@ private struct RowLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             if !face.name.isEmpty {
-                FaceIcon(face: face, size: 16)
-                    .id(face.app + (face.missing ? "!" : ""))
-                    .transition(motion.swap)
+                FaceIcon(face: face, size: 16).id(face.app + (face.missing ? "!" : "")).transition(motion.swap)
                     .accessibilityHidden(true)
             }
-            title
-                .contentTransition(.opacity)
-                .animation(motion.fade, value: face.label)
+            title.contentTransition(.opacity).animation(motion.fade, value: face.label)
             Spacer(minLength: 4)
-            Image(systemName: "chevron.up.chevron.down")
-                .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-        }
-        .font(.system(size: 13))
-        .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .medium))
+                .foregroundStyle(.tertiary).accessibilityHidden(true)
+        }.font(.system(size: 13)).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
         .contentShape(Rectangle())
     }
     @ViewBuilder private var title: some View {
@@ -546,15 +493,13 @@ private struct RowLabel: View {
         } else {
             HStack(spacing: 5) {
                 Text(face.name)
-                    .foregroundStyle(face.missing ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
+                    .foregroundStyle(
+                        face.missing ? HierarchicalShapeStyle.secondary : HierarchicalShapeStyle.primary)
                     .layoutPriority(1)
                 if !face.detail.isEmpty {
-                    Text(face.detail)
-                        .foregroundStyle(.secondary)
-                        .truncationMode(.middle)
+                    Text(face.detail).foregroundStyle(.secondary).truncationMode(.middle)
                 }
-            }
-            .lineLimit(1)
+            }.lineLimit(1)
         }
     }
 }
@@ -573,9 +518,7 @@ struct CaptureView: View {
     @ViewBuilder private var list: some View {
         if candidates.isEmpty {
             Text("No resizable windows found. Open a window on this display and refresh.")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 132)
                 .background(wash(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         } else {
@@ -591,19 +534,12 @@ struct CaptureView: View {
                                 Text(c.label).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 4)
                                 Text("\(Int(c.frame.width)) × \(Int(c.frame.height))")
-                                    .font(.system(size: 11).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
                             }
-                        }
-                        .toggleStyle(.checkbox)
-                        .frame(height: 24)
-                        .help(c.label)
+                        }.toggleStyle(.checkbox).frame(height: 24).help(c.label)
                     }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-            }
-            .frame(height: 132)
+                }.padding(.horizontal, 10).padding(.vertical, 6)
+            }.frame(height: 132)
             .background(wash(0.35), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
     }
@@ -613,9 +549,7 @@ struct CaptureView: View {
                 Text("Capture " + s.display.name).font(.system(size: 13, weight: .semibold))
                 Text(
                     "Select the windows to remember at their current sizes and positions. This replaces the tiles on this display."
-                )
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                ).font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
             list
@@ -631,14 +565,9 @@ struct CaptureView: View {
                 } label: {
                     Text("Capture \(s.checked.count)")
                         .contentTransition(reduceMotion ? .opacity : .numericText())
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(s.checked.isEmpty)
-            }
-            .animation(.easeOut(duration: 0.2), value: s.checked.count)
-        }
-        .padding(16)
-        .frame(width: 400)
+                }.keyboardShortcut(.defaultAction).disabled(s.checked.isEmpty)
+            }.animation(.easeOut(duration: 0.2), value: s.checked.count)
+        }.padding(16).frame(width: 400)
     }
 }
 
@@ -677,7 +606,8 @@ struct StudioView: View {
         guard let ref = t.window else { return Face() }
         if ref.isBlankDia { return Face(name: "Blank Dia Tab", app: ref.app, blank: true) }
         guard let c = resolve(ref, in: s.choices), owner(c.frame, s.displays) == s.current.id else {
-            return Face(name: ref.name.isEmpty ? "Window" : ref.name, detail: ref.title, app: ref.app, missing: true)
+            let name = ref.name.isEmpty ? "Window" : ref.name
+            return Face(name: name, detail: ref.title, app: ref.app, missing: true)
         }
         var rest = c.label.hasPrefix(c.ref.name) ? String(c.label.dropFirst(c.ref.name.count)) : c.label
         if rest.hasPrefix("  ·  ") { rest.removeFirst(5) }
@@ -709,27 +639,16 @@ struct StudioView: View {
                 s.changed = true
             })
     }
+    private var nameFill: Double { renaming ? 1 : nameHover ? 0.55 : 0 }
     private var nameField: some View {
-        Text(s.draft.name.isEmpty ? "Layout name" : s.draft.name)
-            .font(.system(size: 13, weight: .semibold))
-            .lineLimit(1)
-            .padding(.leading, 6)
-            .padding(.trailing, 8)
-            .hidden()
-            .overlay(alignment: .leading) {
-                TextField("Layout name", text: nameBinding)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 6)
-                    .focused($renaming)
-                    .onSubmit { renaming = false }
-                    .accessibilityLabel("Layout name")
-                    .help("Click to rename")
-            }
-            .frame(height: 24)
-            .background(wash(renaming ? 1 : nameHover ? 0.55 : 0), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .onHover { nameHover = $0 }
-            .animation(.easeOut(duration: 0.12), value: nameHover)
+        Text(s.draft.name.isEmpty ? "Layout name" : s.draft.name).font(.system(size: 13, weight: .semibold))
+            .lineLimit(1).padding(.leading, 6).padding(.trailing, 8).hidden().overlay(alignment: .leading) {
+                TextField("Layout name", text: nameBinding).textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 6).focused($renaming)
+                    .onSubmit { renaming = false }.accessibilityLabel("Layout name").help("Click to rename")
+            }.frame(height: 24)
+            .background(wash(nameFill), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .onHover { nameHover = $0 }.animation(.easeOut(duration: 0.12), value: nameHover)
             .animation(.easeOut(duration: 0.12), value: renaming)
     }
     @ViewBuilder private var layoutItems: some View {
@@ -751,7 +670,8 @@ struct StudioView: View {
         }
         Divider()
         Button("Rename") { renaming = true }
-        Button("Duplicate") { withAnimation(motion.morph) { s.load(s.draft, copy: true) } }.disabled(!s.existing)
+        Button("Duplicate") { withAnimation(motion.morph) { s.load(s.draft, copy: true) } }
+            .disabled(!s.existing)
         Button("Save Without Applying") { s.save(apply: false) }.keyboardShortcut("s").disabled(
             !s.validation.isEmpty)
         if s.draft.pages.count > 1 && s.current.configured {
@@ -768,16 +688,9 @@ struct StudioView: View {
         Menu {
             layoutItems
         } label: {
-            Image(systemName: "chevron.down")
-                .font(.system(size: 9, weight: .bold))
-                .frame(width: 24, height: 24)
-        }
-        .menuStyle(.button)
-        .buttonStyle(QuietStyle(padding: 0))
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .accessibilityLabel("Layouts")
-        .help("Switch, duplicate or delete layouts")
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).frame(width: 24, height: 24)
+        }.menuStyle(.button).buttonStyle(QuietStyle(padding: 0)).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Layouts").help("Switch, duplicate or delete layouts")
     }
     @ViewBuilder private var displayPicker: some View {
         if s.targets.count > 2 {
@@ -786,14 +699,12 @@ struct StudioView: View {
                 selection: Binding(
                     get: { s.current.id },
                     set: { id in
-                        if let d = s.targets.first(where: { $0.id == id }) { withAnimation(motion.morph) { s.pick(d) } }
+                        guard let d = s.targets.first(where: { $0.id == id }) else { return }
+                        withAnimation(motion.morph) { s.pick(d) }
                     })
             ) {
                 ForEach(s.targets) { d in Text(d.name + (d.online ? "" : " · Offline")).tag(d.id) }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(width: 160)
+            }.labelsHidden().controlSize(.small).frame(width: 160)
         } else {
             HStack(spacing: 0) {
                 ForEach(s.targets) { d in
@@ -801,8 +712,7 @@ struct StudioView: View {
                         withAnimation(motion.morph) { s.pick(d) }
                     }
                 }
-            }
-            .background(wash(0.7), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }.background(wash(0.7), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .animation(motion.glide, value: s.current.id)
         }
     }
@@ -814,9 +724,7 @@ struct StudioView: View {
             }
             Spacer(minLength: 12)
             displayPicker.layoutPriority(1)
-        }
-        .padding(.leading, 78)
-        .padding(.trailing, 16)
+        }.padding(.leading, 78).padding(.trailing, 16)
     }
 
     private var patterns: some View {
@@ -826,8 +734,7 @@ struct StudioView: View {
                     withAnimation(motion.morph) { s.switchPattern(p) }
                 }
             }
-        }
-        .background(wash(0.7), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }.background(wash(0.7), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .animation(motion.glide, value: s.current.pattern)
     }
     private var tools: some View {
@@ -838,19 +745,13 @@ struct StudioView: View {
                     Image(systemName: "viewfinder").symbolEffect(.bounce, value: captureTick)
                     Text("Capture")
                 }
-            }
-            .buttonStyle(QuietStyle())
-            .disabled(!s.trusted || !s.display.online)
+            }.buttonStyle(QuietStyle()).disabled(!s.trusted || !s.display.online)
             .help("Capture windows on " + s.display.name)
             Button(action: refresh) {
                 Image(systemName: "arrow.clockwise").symbolEffect(.bounce, value: refreshTick)
-            }
-            .buttonStyle(QuietStyle(padding: 0))
-            .keyboardShortcut("r")
-            .help("Refresh windows  ⌘R")
+            }.buttonStyle(QuietStyle(padding: 0)).keyboardShortcut("r").help("Refresh windows  ⌘R")
             .accessibilityLabel("Refresh")
-        }
-        .frame(height: 24)
+        }.frame(height: 24)
     }
     private var preview: some View {
         let f = s.display.frame
@@ -859,13 +760,9 @@ struct StudioView: View {
         return TileMap(
             boxes: tiles.map(\.box), faces: tiles.map(face), selected: s.selected, motion: motion,
             choose: { i in select(i) }
-        )
-        .aspectRatio(ratio, contentMode: .fit)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(8)
+        ).aspectRatio(ratio, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: .infinity).padding(8)
         .background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .animation(motion.morph, value: ratio)
-        .accessibilityElement(children: .contain)
+        .animation(motion.morph, value: ratio).accessibilityElement(children: .contain)
         .accessibilityLabel("Layout preview")
     }
     @ViewBuilder private func windowMenu(_ i: Int) -> some View {
@@ -902,39 +799,26 @@ struct StudioView: View {
             Button {
                 select(i)
             } label: {
-                Text(String(i + 1))
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(selected ? Color.white : Color.secondary)
-                    .frame(width: 16, height: 16)
-                    .background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary), in: Circle())
-                    .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Select tile " + String(i + 1))
+                Text(String(i + 1)).font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(selected ? Color.white : Color.secondary).frame(width: 16, height: 16)
+                    .background(
+                        selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary), in: Circle())
+                    .frame(width: 24, height: 24).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Select tile " + String(i + 1))
             .help("Select tile " + String(i + 1))
             Menu {
                 windowMenu(i)
             } label: {
                 RowLabel(face: f, motion: motion)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
+            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
             .accessibilityLabel("Tile " + String(i + 1) + ", " + f.label)
             .help(f.missing ? "Closed or on another display · " + f.label : f.label)
-        }
-        .padding(.leading, 2)
-        .padding(.trailing, 8)
-        .frame(height: 28)
-        .background {
+        }.padding(.leading, 2).padding(.trailing, 8).frame(height: 28).background {
             if selected {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(.quaternary)
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary)
                     .matchedGeometryEffect(id: "row", in: space)
             }
-        }
-        .modifier(Hover())
+        }.modifier(Hover())
     }
     private var rows: some View {
         ScrollViewReader { proxy in
@@ -943,13 +827,9 @@ struct StudioView: View {
                     ForEach(s.current.tiles.indices, id: \.self) { i in
                         row(i).id(i).transition(motion.row)
                     }
-                }
-                .padding(4)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .onChange(of: s.selected) { _, i in proxy.scrollTo(i) }
-        }
-        .background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }.padding(4)
+            }.scrollBounceBehavior(.basedOnSize).onChange(of: s.selected) { _, i in proxy.scrollTo(i) }
+        }.background(wash(0.35), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .animation(motion.glide, value: s.selected)
     }
     private func board(_ width: CGFloat) -> some View {
@@ -958,8 +838,7 @@ struct StudioView: View {
             VStack(spacing: 12) {
                 patterns
                 preview
-            }
-            .frame(width: left)
+            }.frame(width: left)
             VStack(spacing: 12) {
                 tools
                 rows
@@ -976,50 +855,42 @@ struct StudioView: View {
                 ForEach(0..<4, id: \.self) { f in
                     let value = [box.minX, box.minY, box.width, box.height][f] * 100
                     GridRow {
-                        Text(["Left", "Top", "Width", "Height"][f])
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 40, alignment: .leading)
+                        Text(["Left", "Top", "Width", "Height"][f]).font(.system(size: 11))
+                            .foregroundStyle(.secondary).frame(width: 40, alignment: .leading)
                         TextField(
                             "",
                             value: Binding<Double>(
                                 get: { Double(value) },
                                 set: { v in withAnimation(motion.morph) { s.adjust(f, v) } }),
                             format: .number.precision(.fractionLength(0...1))
-                        )
-                        .font(.system(size: 13).monospacedDigit())
-                        .multilineTextAlignment(.trailing)
+                        ).font(.system(size: 13).monospacedDigit()).multilineTextAlignment(.trailing)
                         .frame(width: 52)
                         Text("%").foregroundStyle(.secondary)
                         Stepper(
                             "",
                             onIncrement: { withAnimation(motion.morph) { s.adjust(f, Double(value) + 1) } },
                             onDecrement: { withAnimation(motion.morph) { s.adjust(f, Double(value) - 1) } }
-                        )
-                        .labelsHidden()
+                        ).labelsHidden()
                     }
                 }
             }
             Divider()
             HStack(spacing: 8) {
                 Menu("Split") {
-                    Button("Side by Side") { withAnimation(motion.morph) { s.split(false) } }.disabled(box.width < 0.15)
+                    Button("Side by Side") { withAnimation(motion.morph) { s.split(false) } }
+                        .disabled(box.width < 0.15)
                     Button("Top and Bottom") { withAnimation(motion.morph) { s.split(true) } }.disabled(
                         box.height < 0.15)
-                }
-                .fixedSize()
+                }.fixedSize()
                 Spacer(minLength: 0)
                 Button("Remove") {
                     var tiles = s.current.tiles
                     tiles.remove(at: i)
                     inspector = false
                     withAnimation(motion.morph) { s.setTiles(tiles) }
-                }
-                .disabled(s.current.tiles.count < 2)
+                }.disabled(s.current.tiles.count < 2)
             }
-        }
-        .padding(12)
-        .frame(width: 200)
+        }.padding(12).frame(width: 200)
     }
     private var shortcutBinding: Binding<String> {
         Binding(
@@ -1038,61 +909,40 @@ struct StudioView: View {
                     Text("⌃⌥⌘ " + key).tag(key).disabled(
                         s.layouts.contains { $0.id != s.draft.id && $0.shortcut == key })
                 }
-            }
-            .pickerStyle(.inline)
+            }.pickerStyle(.inline)
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "keyboard")
                 Text(s.draft.shortcut.isEmpty ? "Shortcut" : "⌃⌥⌘" + s.draft.shortcut)
                     .contentTransition(.opacity)
             }
-        }
-        .menuStyle(.button)
-        .buttonStyle(QuietStyle())
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Set layout shortcut")
-        .animation(motion.fade, value: s.draft.shortcut)
+        }.menuStyle(.button).buttonStyle(QuietStyle()).menuIndicator(.hidden).fixedSize()
+        .help("Set layout shortcut").animation(motion.fade, value: s.draft.shortcut)
     }
     private var status: some View {
         let text = warning
         return ZStack(alignment: .trailing) {
             if !text.isEmpty {
-                Text(text)
-                    .font(.system(size: 11))
+                Text(text).font(.system(size: 11))
                     .foregroundStyle(s.error.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.trailing)
-                    .help(text)
-                    .id(text)
+                    .lineLimit(2).multilineTextAlignment(.trailing).help(text).id(text)
                     .transition(motion.status)
             } else if s.multi && s.trusted {
-                Toggle("All displays", isOn: $s.allDisplays)
-                    .toggleStyle(.checkbox)
-                    .font(.system(size: 11))
-                    .controlSize(.small)
-                    .help("Off applies only to " + s.display.name)
-                    .transition(motion.status)
+                Toggle("All displays", isOn: $s.allDisplays).toggleStyle(.checkbox).font(.system(size: 11))
+                    .controlSize(.small).help("Off applies only to " + s.display.name).transition(motion.status)
             }
-        }
-        .animation(motion.fade, value: text)
-        .animation(motion.fade, value: s.multi && s.trusted)
+        }.animation(motion.fade, value: text).animation(motion.fade, value: s.multi && s.trusted)
     }
     @ViewBuilder private var primary: some View {
         if !s.trusted {
-            Button("Allow window access…") { access() }
-                .buttonStyle(.borderedProminent)
+            Button("Allow window access…") { access() }.buttonStyle(.borderedProminent)
                 .help("Open Device Control and Data Access")
         } else {
             Button {
                 s.save(apply: true)
             } label: {
                 Text("Apply").frame(minWidth: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
-            .disabled(!ready)
-            .help(applyHelp)
+            }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!ready).help(applyHelp)
             .animation(motion.fade, value: ready)
         }
     }
@@ -1106,35 +956,25 @@ struct StudioView: View {
                     Text("Tile " + String(s.selected + 1))
                         .contentTransition(motion.reduce ? .opacity : .numericText())
                 }
-            }
-            .buttonStyle(QuietStyle())
-            .popover(isPresented: $inspector, arrowEdge: .top) { inspectorBody }
+            }.buttonStyle(QuietStyle()).popover(isPresented: $inspector, arrowEdge: .top) { inspectorBody }
             .help("Resize, split or remove the selected tile")
             shortcutMenu
             Spacer(minLength: 8)
             status
             primary.padding(.leading, 6)
-        }
-        .frame(height: 28)
-        .animation(motion.fade, value: s.selected)
+        }.frame(height: 28).animation(motion.fade, value: s.selected)
     }
 
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
-                titleBar
-                    .frame(height: g.safeAreaInsets.top > 1 ? g.safeAreaInsets.top : 38)
+                titleBar.frame(height: g.safeAreaInsets.top > 1 ? g.safeAreaInsets.top : 38)
                 VStack(spacing: 12) {
                     board(g.size.width)
                     footer
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-                .padding(.bottom, 12)
+                }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 12)
             }
-        }
-        .frame(minWidth: 540)
-        .ignoresSafeArea(.container, edges: .top)
+        }.frame(minWidth: 540).ignoresSafeArea(.container, edges: .top)
         .sheet(isPresented: $s.capture) { CaptureView(s: s) }
         .alert("Delete “\(s.draft.name)”?", isPresented: $s.deleting) {
             Button("Cancel", role: .cancel) {}
