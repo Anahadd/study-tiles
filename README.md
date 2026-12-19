@@ -46,7 +46,7 @@ make install
 
 Run `make identity` once. It creates a local code-signing certificate and a dedicated keychain on your Mac, with the unlock password saved in your login keychain. The installer checks that updates use a compatible signing identity. If you already have a code-signing identity, skip that step and use `make install SIGNING_IDENTITY="Your signing identity"` instead.
 
-The keychain lives in the `Signing` folder next to `Layouts.json`, in `~/Library/Application Support/Study Tiles Community`. Keep that folder: `make build`, `make demo` and `make install` need it. To reset your layouts, delete only `Layouts.json`. If the signing setup is lost, run `make identity` and follow the steps it prints.
+The keychain lives in the `Signing` folder next to `Layouts.json`, in `~/Library/Application Support/Study Tiles Community`. Keep that folder: `make build`, `make demo` and `make install` need it. To reset your layouts, quit Study Tiles, then delete only `Layouts.json`. If the signing setup is lost, run `make identity` and follow the steps it prints.
 
 The app installs to `~/Applications/Study Tiles.app`. Use **Allow window access** to open **System Settings → Privacy & Security**. Enable **Study Tiles** under **Accessibility** or **Device Control and Data Access**, depending on your macOS version. If Study Tiles is not in the list, click **+** and choose `~/Applications/Study Tiles.app`. This permission lets the app read window titles and move and resize windows.
 
