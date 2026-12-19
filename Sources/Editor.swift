@@ -255,6 +255,8 @@ private let glide = Animation.spring(response: 0.32, dampingFraction: 0.86)
 private let morph = Animation.spring(response: 0.36, dampingFraction: 0.78)
 private let pop = Animation.spring(response: 0.3, dampingFraction: 0.6)
 private let fade = Animation.easeOut(duration: 0.2)
+private let fadeIn = Animation.easeOut(duration: 0.24)
+private let fadeOut = Animation.easeOut(duration: 0.1)
 
 private func fit(_ ratio: CGFloat, width: CGFloat, height: CGFloat) -> CGSize {
     let w = height * ratio
@@ -299,7 +301,7 @@ private struct StepTab: View {
     let active: Bool
     let space: LocalSpace.ID
     let key: KeyboardShortcut?
-    let help: String
+    let tip: String
     let action: () -> Void
     @LocalState private var hover = false
     var body: some View {
@@ -316,7 +318,7 @@ private struct StepTab: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).keyboardShortcut(key).onHover { hover = $0 }.help(help)
+        .buttonStyle(.plain).keyboardShortcut(key).onHover { hover = $0 }.help(tip)
         .accessibilityLabel("Step " + String(item.rawValue + 1) + ", " + item.title)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -352,7 +354,7 @@ private struct ToolLabel: View {
 }
 private struct QuietButton: View {
     let title: String
-    let help: String
+    let tip: String
     var key: KeyboardShortcut? = nil
     let action: () -> Void
     @LocalState private var hover = false
@@ -362,7 +364,7 @@ private struct QuietButton: View {
                 .padding(.horizontal, 12).frame(height: 28)
                 .background(hover ? raised : Color.clear, in: card(7)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).keyboardShortcut(key).onHover { hover = $0 }.help(help)
+        .buttonStyle(.plain).keyboardShortcut(key).onHover { hover = $0 }.help(tip)
     }
 }
 private struct PrimaryButton: View {
@@ -543,32 +545,32 @@ private struct Keycap: View {
     var width: CGFloat = 26
     var ring = false
     let mode: Mode
-    let help: String
+    let tip: String
     let action: () -> Void
     @LocalState private var hover = false
     var body: some View {
         Button(action: action) {
-            Text(label).font(font).foregroundStyle(foreground).frame(width: width, height: 26)
+            Text(label).font(legendFont).foregroundStyle(legend).frame(width: width, height: 26)
                 .background {
-                    card(5).fill(background).shadow(color: edge, radius: 0, y: 1)
+                    card(5).fill(face).shadow(color: edge, radius: 0, y: 1)
                         .shadow(color: lamp.opacity(mode == .chosen && !ring ? 0.32 : 0), radius: 5)
                 }
                 .overlay { outline }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(mode == .taken || mode == .reserved).onHover { hover = $0 }.help(help)
+        .buttonStyle(.plain).disabled(mode == .taken || mode == .reserved).onHover { hover = $0 }.help(tip)
         .accessibilityAddTraits(mode == .chosen ? .isSelected : [])
     }
-    private var font: Font {
+    private var legendFont: Font {
         ring ? Font.system(size: 11, weight: .medium) : Font.system(size: 12, weight: .medium, design: .rounded)
     }
-    private var foreground: Color {
+    private var legend: Color {
         switch mode {
         case .chosen: return ring ? paper : ink
         case .free: return hover ? paper : (ring ? muted : paper.opacity(0.8))
         case .taken, .reserved: return faint
         }
     }
-    private var background: Color {
+    private var face: Color {
         switch mode {
         case .chosen: return ring ? raised : lamp
         case .free: return hover ? raisedHover : raised
@@ -653,12 +655,12 @@ struct CaptureView: View {
             }
             list
             HStack(spacing: 8) {
-                QuietButton(title: "Refresh", help: "Refresh windows") {
+                QuietButton(title: "Refresh", tip: "Refresh windows") {
                     s.refresh()
                     s.checked.removeAll()
                 }
                 Spacer()
-                QuietButton(title: "Cancel", help: "Cancel  Esc", key: KeyboardShortcut.cancelAction) {
+                QuietButton(title: "Cancel", tip: "Cancel  Esc", key: KeyboardShortcut.cancelAction) {
                     s.capture = false
                 }
                 PrimaryButton(
@@ -809,7 +811,7 @@ struct StudioView: View {
         HStack(spacing: 8) {
             HStack(spacing: 2) {
                 ForEach(FlowStep.allCases) { item in
-                    StepTab(item: item, active: item == step, space: space, key: stepKey(item), help: stepHelp(item)) {
+                    StepTab(item: item, active: item == step, space: space, key: stepKey(item), tip: stepHelp(item)) {
                         go(item)
                     }
                 }
@@ -877,7 +879,8 @@ struct StudioView: View {
         let here = item == step
         let side = CGFloat(max(-1, min(1, item.rawValue - step.rawValue)))
         return content().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .offset(x: reduceMotion ? 0 : side * 28).opacity(here ? 1 : 0)
+            .opacity(here ? 1 : 0).animation(here ? fadeIn : fadeOut, value: step)
+            .offset(x: reduceMotion ? 0 : side * 28)
             .allowsHitTesting(here).disabled(!here).accessibilityHidden(!here)
     }
 
@@ -1179,7 +1182,7 @@ struct StudioView: View {
                 keyRow("ZXCVBNM", indent: 25)
                 Keycap(
                     label: "No shortcut", width: 206, ring: true, mode: s.draft.shortcut.isEmpty ? .chosen : .free,
-                    help: "No shortcut"
+                    tip: "No shortcut"
                 ) { setShortcut("") }
                 .padding(.leading, 25)
             }
@@ -1189,7 +1192,7 @@ struct StudioView: View {
     private func keyRow(_ letters: String, indent: CGFloat) -> some View {
         HStack(spacing: 4) {
             ForEach(letters.map { String($0) }, id: \.self) { key in
-                Keycap(label: key, mode: keyMode(key), help: keyHelp(key)) { setShortcut(key) }
+                Keycap(label: key, mode: keyMode(key), tip: keyHelp(key)) { setShortcut(key) }
                     .accessibilityLabel("Shortcut Control Option Command " + key)
             }
         }
@@ -1246,7 +1249,7 @@ struct StudioView: View {
             Spacer(minLength: 8)
             if step != .arrange {
                 let back = FlowStep(rawValue: step.rawValue - 1) ?? .arrange
-                QuietButton(title: "Back", help: "Back to " + back.title) { go(back) }.transition(.opacity)
+                QuietButton(title: "Back", tip: "Back to " + back.title) { go(back) }.transition(.opacity)
             }
             if step == .save && !s.trusted {
                 PrimaryButton(title: "Allow Window Access…", lit: true, key: nil) { access() }
