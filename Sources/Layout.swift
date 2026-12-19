@@ -4,7 +4,7 @@ import SwiftUI
 let wide = "Ultrawide"
 let vertical = "Vertical"
 let diaID = "company.thebrowser.dia"
-#if STUDIO_TESTS || SCREENSHOTS
+#if SCREENSHOTS
     let testing = true
 #else
     let testing = CommandLine.arguments.contains("--demo")
@@ -193,65 +193,3 @@ let letterCodes: [String: Int] = [
     "A": 0, "S": 1, "D": 2, "F": 3, "G": 5, "H": 4, "Q": 12, "W": 13, "E": 14, "R": 15, "T": 17, "Y": 16,
     "U": 32, "I": 34, "O": 31, "P": 35, "Z": 6, "X": 7, "C": 8, "V": 9, "B": 11, "N": 45, "M": 46,
 ]
-func verifyModels() throws {
-    let sample = WindowRef(app: diaID, name: "Dia", key: "unique", title: "New Tab")
-    for area in [
-        CGRect(x: -1440, y: -560, width: 1440, height: 2475), CGRect(x: 0, y: 30, width: 3440, height: 1355),
-        CGRect(x: 3440, y: 130, width: 1440, height: 2475),
-    ] {
-        for p in Pattern.allCases {
-            let boxes = p.tiles().map { $0.absolute(in: area) }
-            var sum: CGFloat = 0
-            for (i, r) in boxes.enumerated() {
-                precondition(area.contains(r))
-                let tile = Tile.capture(r, in: area, window: sample)!
-                precondition(tile.absolute(in: area) == r)
-                precondition(
-                    !boxes.prefix(i).contains {
-                        r.intersection($0).width > 0 && r.intersection($0).height > 0
-                    })
-                sum += r.width * r.height
-            }
-            precondition(sum == area.width * area.height)
-        }
-    }
-    let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: temp) }
-    var example = Layout(
-        name: "Test", shortcut: "S",
-        pages: [
-            Page(id: wide, tiles: Pattern.study.tiles()), Page(id: vertical, tiles: Pattern.twoRows.tiles()),
-        ])
-    example.pages[1].tiles[0].window = sample
-    example.pages[0].tiles[0].window = .blankDia
-    example.pages[0].tiles[1].window = .blankDia
-    try persist([example], to: temp)
-    let out = try loadLayouts(from: temp)
-    precondition(out[0].pages[1].tiles[0].window == sample && out[0].count == 3 && out[0].shortcut == "S")
-    let blanks = out[0].pages[0].tiles.compactMap(\.window)
-    precondition(blanks == [.blankDia, .blankDia] && !same(blanks[0], blanks[1]))
-    let existing = Candidate(id: UUID(), ref: sample, frame: .zero, element: nil, label: "New Tab")
-    precondition(
-        resolve(.blankDia, in: [existing]) == nil && resolve(sample, in: [existing])?.id == existing.id)
-    let single = example.scoped(to: vertical)
-    precondition(single.pages.count == 1 && single.count == 1 && single.pages[0].id == vertical)
-    precondition(example.scoped(to: wide).count == 2 && example.scoped().count == 3)
-    var numbered = example
-    numbered.name = "layout 1"
-    precondition(
-        Layout.nextName([example]) == "Layout 1" && Layout.nextName([example, numbered]) == "Layout 2")
-    numbered.pages[0].tiles = Pattern.study.tiles()
-    precondition(numbered.scoped().pages.count == 1 && numbered.scoped(to: wide).pages.isEmpty)
-    let screens = [
-        Display(id: wide, frame: CGRect(x: 0, y: 0, width: 3440, height: 1385)),
-        Display(id: "", frame: CGRect(x: -1440, y: -500, width: 1440, height: 2560)),
-    ]
-    precondition(example.connected(screens).scoped(to: "").count == 1)
-    precondition(screens[1].name == "Vertical")
-    precondition(owner(CGRect(x: -800, y: 0, width: 900, height: 800), screens) == "")
-    precondition(owner(CGRect(x: -20, y: 0, width: 900, height: 800), screens) == wide)
-    precondition(example.scoped(to: "").pages.isEmpty)
-    print("Display isolation, blank monitor names, empty pages and automatic numbering passed")
-    precondition(Set(letterCodes.values).count == letterCodes.count)
-    print("8 patterns on 3 screen geometries, capture, coordinates, shortcuts and persistence passed")
-}

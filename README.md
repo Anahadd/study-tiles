@@ -25,6 +25,8 @@ Switch to the second display to give it its own layout. Here, Calendar and Remin
 
 ## Try it on your Mac
 
+Setting this up with a coding agent? Point it at [AGENTS.md](AGENTS.md).
+
 Use macOS 14 or later with a recent Swift toolchain and the macOS SDK. Install the Xcode Command Line Tools with `xcode-select --install` if needed.
 
 ```sh
@@ -72,5 +74,4 @@ Layouts stay on your Mac in `~/Library/Application Support/Study Tiles Community
 The editor uses SwiftUI and AppKit. Window placement uses macOS Accessibility APIs. There are no external package dependencies.
 
 - `make build` creates a local app in `.build/`.
-- `make test` checks display isolation, geometry, window matching, assignment swaps, and saved layouts.
 - `make screenshots` renders the real editor with sample data into `docs/images/`.

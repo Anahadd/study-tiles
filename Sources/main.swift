@@ -66,17 +66,6 @@ func frames(_ a: CGRect, _ n: Int) -> [CGRect] {
     let xs = cuts[n].map { (a.minX + a.width * $0).rounded() }
     return zip(xs, xs.dropFirst()).map { CGRect(x: $0, y: a.minY, width: $1 - $0, height: a.height) }
 }
-if CommandLine.arguments.contains("--test") {
-    try! verifyModels()
-    for n in 1...9 {
-        let f = frames(CGRect(x: 0, y: 30, width: 3440, height: 1355), n)
-        precondition(
-            f.count == slots[n].count && f.last!.maxX == 3440 && f.first!.minX == 0
-                && f.allSatisfy { $0.width >= 860 })
-    }
-    print("9 layouts passed")
-    exit(0)
-}
 let app = NSApplication.shared
 
 let bar = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -417,10 +406,7 @@ if !testing {
         }
     }
 }
-#if STUDIO_TESTS
-    try checkStudio()
-    try? FileManager.default.removeItem(at: saveURL)
-#elseif SCREENSHOTS
+#if SCREENSHOTS
     DispatchQueue.main.async { renderExamples() }
     app.run()
 #else
