@@ -34,8 +34,7 @@ This builds `.build/Study Tiles.app` and opens it with `--demo`: the editor with
 1. Check for an existing signing setup:
 
    ```zsh
-   signing="$HOME/Library/Application Support/Study Tiles Community/Signing"
-   [[ -e "$signing" ]] && echo "folder: yes" || echo "folder: no"
+   [[ -e "$HOME/Library/Application Support/Study Tiles Community/Signing" ]] && echo "folder: yes" || echo "folder: no"
    security find-generic-password -s io.github.anahadd.StudyTiles.signing -a "$USER" >/dev/null 2>&1 \
      && echo "keychain item: yes" || echo "keychain item: no"
    ```
@@ -94,6 +93,7 @@ codesign --verify --strict "$HOME/Applications/Study Tiles.app" && echo "signatu
    - First line `Authority=Study Tiles Community Local Signing`: the `make identity` setup. Run `git pull --ff-only`, then `make install`.
    - Any other first `Authority=` line: run `git pull --ff-only`, then `make install SIGNING_IDENTITY="<that name>"`.
    - No `Authority=` line: the installed copy is ad-hoc signed or damaged. Stop and tell the human; don't run `make identity`.
+   - If `git pull --ff-only` fails, stop and show the error to the human. Don't stash, reset or force anything in their clone.
 
 3. On `The installed copy has a different identity. Leaving it in place.`, stop. Don't move or delete the installed app, rerun `make identity` or edit the scripts. The signing identity must stay stable so macOS keeps the window-access permission: a build signed by another identity counts as a new app. Tell the human and offer two options:
    - Reinstall with the identity that signed the installed copy: pass the original `SIGNING_IDENTITY`, or restore the original signing setup (for example from a backup).
