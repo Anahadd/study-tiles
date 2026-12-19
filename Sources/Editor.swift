@@ -99,10 +99,10 @@ final class Studio: ObservableObject {
         draft = l.connected(displays)
         if copy {
             draft.id = UUID()
-            var name = l.name + " copy"
+            var name = l.cleanName + " copy"
             var index = 2
-            while layouts.contains(where: { $0.name == name }) {
-                name = l.name + " copy " + String(index)
+            while layouts.contains(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+                name = l.cleanName + " copy " + String(index)
                 index += 1
             }
             draft.name = name
