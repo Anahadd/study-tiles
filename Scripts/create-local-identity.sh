@@ -12,6 +12,7 @@ if [[ -e "$dest" ]] || security find-generic-password -s "$service" -a "$USER" >
   print -r -- "  2. Run: security delete-generic-password -s $service -a \"$USER\"" >&2
   echo "  3. Run: make identity" >&2
   print -r -- "  4. Quit Study Tiles, move \"$HOME/Applications/Study Tiles.app\" to the Trash, then run: make install" >&2
+  echo "  5. Allow window access for Study Tiles again, because the new signature counts as a new app." >&2
   exit 1
 fi
 base=$(mktemp -d)
