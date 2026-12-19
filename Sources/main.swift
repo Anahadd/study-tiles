@@ -383,6 +383,14 @@ class Handler: NSObject, NSWindowDelegate, NSApplicationDelegate, NSMenuDelegate
 }
 let handler = Handler()
 app.delegate = handler
+let editMenu = NSMenu(title: "Edit")
+for (title, command, key) in [
+    ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+] {
+    editMenu.addItem(withTitle: title, action: Selector(command), keyEquivalent: key)
+}
+app.mainMenu = NSMenu()
+app.mainMenu?.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = editMenu
 bar.button?.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Study Tiles")
 if bar.button?.image == nil { bar.button?.title = "▥" }
 bar.button?.toolTip = "Study Tiles"
