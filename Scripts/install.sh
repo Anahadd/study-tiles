@@ -9,8 +9,8 @@ if [[ "$(codesign -dv "$sourceApp" 2>&1)" == *"Signature=adhoc"* ]]; then
 fi
 mkdir -p "$HOME/Applications"
 if [[ -e "$target" ]]; then
-    previous=$(codesign -d -r- "$target" 2>&1 | sed -n 's/^designated => //p')
-    current=$(codesign -d -r- "$sourceApp" 2>&1 | sed -n 's/^designated => //p')
+    previous=$(codesign -d -r- "$target" 2>&1 | sed -n 's/^designated => //p') || true
+    current=$(codesign -d -r- "$sourceApp" 2>&1 | sed -n 's/^designated => //p') || true
     if [[ -z "$previous" || -z "$current" ]] || ! codesign --verify --strict -R="$previous" "$sourceApp" || ! codesign --verify --strict -R="$current" "$target"; then
         echo "The installed copy has a different identity. Leaving it in place." >&2
         exit 1
