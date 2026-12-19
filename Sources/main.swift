@@ -305,7 +305,8 @@ func updateLibrary(_ next: [Layout]) throws {
     }
 }
 func openEditor(_ start: Start) {
-    if let existing = editorWindow, existing.isVisible {
+    if let existing = editorWindow {
+        if existing.isMiniaturized { existing.deminiaturize(nil) }
         existing.makeKeyAndOrderFront(nil)
         app.activate(ignoringOtherApps: true)
         if let model = studio {
@@ -364,6 +365,11 @@ class Handler: NSObject, NSWindowDelegate, NSApplicationDelegate, NSMenuDelegate
         editorWindow = nil
         studio = nil
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = studio, model.changed else { return .terminateNow }
+        openEditor(.manage)
+        return model.canLeave() ? .terminateNow : .terminateCancel
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         openEditor(.manage)
         return true
@@ -378,6 +384,14 @@ class Handler: NSObject, NSWindowDelegate, NSApplicationDelegate, NSMenuDelegate
 }
 let handler = Handler()
 app.delegate = handler
+let editMenu = NSMenu(title: "Edit")
+for (title, command, key) in [
+    ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+] {
+    editMenu.addItem(withTitle: title, action: Selector(command), keyEquivalent: key)
+}
+app.mainMenu = NSMenu()
+app.mainMenu?.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = editMenu
 bar.button?.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Study Tiles")
 if bar.button?.image == nil { bar.button?.title = "▥" }
 bar.button?.toolTip = "Study Tiles"

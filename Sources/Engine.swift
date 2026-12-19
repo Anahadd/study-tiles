@@ -193,15 +193,7 @@ private func arrange(_ pairs: [(Win, CGRect)]) {
     undo = pairs.compactMap { w in rect(w.0).map { (w.0, $0) } }
     position(pairs)
 }
-func showAccess() {
-    if studio == nil {
-        openEditor(.manage)
-    } else {
-        studio?.refresh()
-        editorWindow?.makeKeyAndOrderFront(nil)
-        app.activate(ignoringOtherApps: true)
-    }
-}
+func showAccess() { openEditor(.manage) }
 
 private var openingDia = false
 
