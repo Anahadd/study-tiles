@@ -99,10 +99,10 @@ final class Studio: ObservableObject {
         draft = l.connected(displays)
         if copy {
             draft.id = UUID()
-            var name = l.name + " copy"
+            var name = l.cleanName + " copy"
             var index = 2
-            while layouts.contains(where: { $0.name == name }) {
-                name = l.name + " copy " + String(index)
+            while layouts.contains(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+                name = l.cleanName + " copy " + String(index)
                 index += 1
             }
             draft.name = name
@@ -147,7 +147,7 @@ final class Studio: ObservableObject {
                 for ti in pages[pi].tiles.indices {
                     guard let other = pages[pi].tiles[ti].window else { continue }
                     if same(other, w) || (resolve(other, in: choices).map { same($0.ref, w) } ?? false) {
-                        pages[pi].tiles[ti].window = old
+                        pages[pi].tiles[ti].window = pi == pageIndex ? old : nil
                     }
                 }
             }
