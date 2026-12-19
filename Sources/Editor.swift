@@ -851,7 +851,7 @@ struct StudioView: View {
             Spacer(minLength: 0)
             Button(action: capture) {
                 HStack(spacing: 5) {
-                    Image(systemName: "viewfinder").symbolEffect(.bounce, value: captureTick)
+                    Image(systemName: "viewfinder").symbolEffect(.bounce, value: captureTick).accessibilityHidden(true)
                     Text("Capture")
                 }
             }.buttonStyle(QuietStyle()).disabled(!s.trusted || !s.display.online)
@@ -923,6 +923,7 @@ struct StudioView: View {
         let tip: String = f.missing ? "Closed or on another display · " + f.label : f.label
         let badge: AnyShapeStyle =
             selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(HierarchicalShapeStyle.quaternary)
+        let traits: AccessibilityTraits = selected ? .isSelected : []
         return HStack(spacing: 2) {
             Button {
                 select(i)
@@ -930,12 +931,14 @@ struct StudioView: View {
                 Text(number).font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(selected ? Color.white : Color.secondary).frame(width: 16, height: 16)
                     .background(badge, in: Circle()).frame(width: 24, height: 24).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Select tile " + number).help("Select tile " + number)
+            }.buttonStyle(.plain).accessibilityLabel("Select tile " + number).accessibilityAddTraits(traits)
+            .help("Select tile " + number)
             Menu {
                 windowMenu(i)
             } label: {
                 RowLabel(face: f, motion: motion)
-            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(spoken).help(tip)
+            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel(spoken)
+            .accessibilityAddTraits(traits).help(tip)
         }.padding(.leading, 2).padding(.trailing, 8).frame(height: 28).background {
             if selected {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.quaternary)
@@ -1039,7 +1042,7 @@ struct StudioView: View {
             }.pickerStyle(.inline)
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "keyboard")
+                Image(systemName: "keyboard").accessibilityHidden(true)
                 Text(s.draft.shortcut.isEmpty ? "Shortcut" : "⌃⌥⌘" + s.draft.shortcut)
                     .contentTransition(.opacity)
             }.modifier(Quiet())
@@ -1079,7 +1082,7 @@ struct StudioView: View {
                 inspector.toggle()
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "slider.horizontal.3").accessibilityHidden(true)
                     Text("Tile " + String(s.selected + 1)).contentTransition(motion.roll)
                 }
             }.buttonStyle(QuietStyle()).popover(isPresented: $inspector, arrowEdge: .top) { inspectorBody }
