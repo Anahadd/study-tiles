@@ -65,6 +65,8 @@ If its keychain or password is lost, start over with these steps:
   5. Allow window access for Study Tiles again, because the new signature counts as a new app.
 ```
 
+For step 4, remove the app as in Update, step 3: `rm -rf` with the human's OK, or Finder.
+
 ## The human step: window access
 
 You can't grant this. Ask the human to open System Settings → Privacy & Security → Accessibility ("Device Control and Data Access" on some macOS versions) and turn on Study Tiles. If it isn't listed, they click +, choose `~/Applications/Study Tiles.app` (⌘⇧G accepts a path) and turn it on. The editor's **Allow window access…** button and the menu's **Allow Window Access…** item open that pane, and so does `open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"`. After a signing identity change, Study Tiles can stay listed and switched on from the old signature while the editor still shows **Allow window access…**: ask the human to select that entry, remove it with −, then add the app again with + and turn it on.
@@ -81,12 +83,16 @@ codesign --verify --strict "$HOME/Applications/Study Tiles.app" && echo "signatu
 ## Update
 
 1. Ask the human to quit Study Tiles from its menu bar icon (**Quit Study Tiles**). Don't `kill` it: quitting from the menu asks about unsaved editor changes.
-2. Pull and reinstall with the same identity as before:
+2. Find the identity that signed the installed copy, then pull and reinstall with it:
 
    ```zsh
+   codesign -dvv "$HOME/Applications/Study Tiles.app" 2>&1 | grep '^Authority='
    git pull --ff-only
-   make install   # or: make install SIGNING_IDENTITY="<same identity as last time>"
+   make install   # Authority=Study Tiles Community Local Signing (the make identity setup)
+   # any other Authority: make install SIGNING_IDENTITY="<that authority name>"
    ```
+
+   No `Authority=` line means the installed copy is ad-hoc signed or damaged: stop and tell the human instead of running `make identity`.
 
 3. On `The installed copy has a different identity. Leaving it in place.`, stop. Don't move or delete the installed app, rerun `make identity` or edit the scripts. The signing identity must stay stable so macOS keeps the window-access permission: a build signed by another identity counts as a new app. Tell the human and offer two options:
    - Reinstall with the identity that signed the installed copy: pass the original `SIGNING_IDENTITY`, or restore the original signing setup (for example from a backup).
